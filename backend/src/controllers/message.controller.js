@@ -6,6 +6,7 @@ import { validationResult } from "express-validator";
 import { handleSendMessage } from "../lib/handleSendMessage.js";
 import { uploadBufferToCloudinary } from "../lib/uploadToCloudinary.js";
 import { handleAiReply } from '../lib/handleAiReply.js';
+import { reviewText, logRemoval, REMOVED_CONTENT } from "../lib/moderation.js";
 
 const withAttachmentUrl = (req, msg) => {
   const j = typeof msg.toJSON === "function" ? msg.toJSON() : msg;
@@ -184,24 +185,31 @@ export const sendMessageWithAttachment = async (req, res, next) => {
       return res.status(404).json({ message: "Kanal bulunamadı" });
     }
 
+    // Dosyanın yanındaki metin de denetlenir; engellenirse dosya hiç yüklenmez.
+    const review = await reviewText(content);
 
     let attachment = null;
-    if (req.file) {
+    if (req.file && !review.removed) {
       const result = await uploadBufferToCloudinary(
         req.file.buffer,
         req.file.originalname,
-        { folder: `sektor/channels/${channel_id}` } 
+        { folder: `sektor/channels/${channel_id}` }
       );
-      attachment = result.secure_url; 
+      attachment = result.secure_url;
     }
 
- 
     const newMessage = await Message.create({
       user_id,
       channel_id,
-      content,
+      content: review.removed ? REMOVED_CONTENT : (content || ""),
       attachment,
+      status: review.removed ? "removed" : "active",
+      removal_reason: review.removed ? "moderation" : null,
     });
+
+    if (review.removed) {
+      await logRemoval({ message_id: newMessage.id, user_id, category: review.category, source: "dosyalı mesaj" });
+    }
 
     const fullMessage = await Message.findByPk(newMessage.id, {
       include: [{ model: User, attributes: ["id", "fullname","profile_picture_url"] }],
@@ -210,7 +218,7 @@ export const sendMessageWithAttachment = async (req, res, next) => {
     const payload = withAttachmentUrl(req, fullMessage);
 
     const io = req.app.get("io");
-   io.to(String(channel_id)).emit("newMessage", payload);
+    io.to(String(channel_id)).emit("newMessage", payload);
 
     res.status(201).json(payload);
   } catch (error) {
@@ -239,10 +247,23 @@ export const editMessage = async (req, res, next) => {
       return res.status(400).json({ message: "Kaldırılmış mesaj düzenlenemez" });
     }
 
-    await msg.update({ 
-      content: content.trim(),
-      edited_at: new Date()
-    });
+    // Düzenlenen metin de denetlenir; engellenirse mesaj kaldırılır.
+    const review = await reviewText(content.trim());
+    if (review.removed) {
+      await msg.update({
+        content: REMOVED_CONTENT,
+        attachment: null,
+        status: "removed",
+        removal_reason: "moderation",
+        edited_at: new Date(),
+      });
+      await logRemoval({ message_id: msg.id, user_id, category: review.category, source: "düzenleme" });
+    } else {
+      await msg.update({
+        content: content.trim(),
+        edited_at: new Date()
+      });
+    }
 
     const fullMessage = await Message.findByPk(msg.id, {
       include: [{ model: User, attributes: ["id", "fullname","profile_picture_url"] }],

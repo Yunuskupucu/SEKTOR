@@ -1,0 +1,160 @@
+// Mesaj uçlarının uçtan uca davranışı: veritabanı, Gemini ve Cloudinary taklit edilir.
+import { test, mock, beforeEach, after } from 'node:test';
+import assert from 'node:assert/strict';
+import jwt from 'jsonwebtoken';
+
+process.env.JWT_SECRET = 'test-gizli-anahtar';
+
+const kayit = { created: [], updated: [], logs: [], uploads: 0, emitted: [] };
+let siradakiKarar = { allowed: true, category: null, error: false };
+let duzenlenecek;
+
+const mesajNesnesi = (veri) => ({ ...veri, toJSON() { return { ...veri }; } });
+
+mock.module('../src/api/geminiModeration.js', {
+  namedExports: { moderateText: async () => siradakiKarar },
+});
+mock.module('../src/models/user.model.js', {
+  defaultExport: { findByPk: async (id) => (Number(id) === 5 ? { id: 5, fullname: 'Test' } : null) },
+});
+mock.module('../src/models/channel.model.js', {
+  defaultExport: { findByPk: async (id) => (Number(id) === 1 ? { id: 1 } : null) },
+});
+mock.module('../src/models/filter_log.model.js', {
+  defaultExport: { create: async (v) => { kayit.logs.push(v); return v; } },
+});
+mock.module('../src/models/message.model.js', {
+  defaultExport: {
+    create: async (v) => { kayit.created.push(v); return { id: 100, ...v }; },
+    findByPk: async (id) => {
+      if (duzenlenecek && Number(id) === duzenlenecek.id) return duzenlenecek;
+      const son = kayit.created.at(-1) || {};
+      return mesajNesnesi({ id: Number(id), ...son });
+    },
+    findAll: async () => [],
+  },
+});
+mock.module('../src/lib/uploadToCloudinary.js', {
+  namedExports: { uploadBufferToCloudinary: async () => { kayit.uploads++; return { secure_url: 'https://cdn.example/dosya.png' }; } },
+});
+mock.module('../src/lib/handleAiReply.js', { namedExports: { handleAiReply: async () => {} } });
+
+const express = (await import('express')).default;
+const cookieParser = (await import('cookie-parser')).default;
+const messageRoutes = (await import('../src/routes/message.routes.js')).default;
+const { errorHandler } = await import('../src/middleware/error.middleware.js');
+
+const app = express();
+app.use(express.json());
+app.use(cookieParser());
+app.set('io', { to: () => ({ emit: (ev, p) => kayit.emitted.push([ev, p]) }) });
+app.use('/api/messages', messageRoutes);
+app.use(errorHandler);
+const server = app.listen(0);
+const base = `http://127.0.0.1:${server.address().port}`;
+after(() => server.close());
+
+const cerez = `jwt=${jwt.sign({ id: 5 }, process.env.JWT_SECRET)}`;
+const json = (method, body, auth = true) => ({
+  method,
+  headers: { 'content-type': 'application/json', ...(auth ? { cookie: cerez } : {}) },
+  body: JSON.stringify(body),
+});
+const dosyali = (icerik) => {
+  const fd = new FormData();
+  fd.append('channel_id', '1');
+  fd.append('content', icerik);
+  fd.append('user_id', '999');
+  fd.append('file', new Blob([Buffer.from('89504e47', 'hex')], { type: 'image/png' }), 'a.png');
+  return { method: 'POST', headers: { cookie: cerez }, body: fd };
+};
+
+beforeEach(() => {
+  kayit.created = []; kayit.updated = []; kayit.logs = []; kayit.uploads = 0; kayit.emitted = [];
+  siradakiKarar = { allowed: true, category: null, error: false };
+  duzenlenecek = undefined;
+});
+
+test('girişsiz mesaj gönderilemez', async () => {
+  const r = await fetch(`${base}/api/messages`, json('POST', { channel_id: 1, content: 'selam', user_id: 5 }, false));
+  assert.equal(r.status, 401);
+  assert.equal(kayit.created.length, 0);
+});
+
+test('girişsiz mesajlar okunamaz', async () => {
+  const r = await fetch(`${base}/api/messages/1`);
+  assert.equal(r.status, 401);
+});
+
+test('gövdedeki user_id yok sayılır, gönderen oturumdaki kullanıcıdır', async () => {
+  const r = await fetch(`${base}/api/messages`, json('POST', { channel_id: 1, content: 'selam', user_id: 999 }));
+  assert.equal(r.status, 201);
+  assert.equal(kayit.created[0].user_id, 5);
+});
+
+test('uygunsuz metin engellenir ve kategorisiyle kaydedilir', async () => {
+  siradakiKarar = { allowed: false, category: 'hakaret', error: false };
+  const r = await fetch(`${base}/api/messages`, json('POST', { channel_id: 1, content: 'kötü söz' }));
+  assert.equal(r.status, 201);
+  assert.equal(kayit.created[0].status, 'removed');
+  assert.equal(kayit.created[0].content, 'Mesaj kaldırıldı.');
+  assert.match(kayit.logs[0].flagged_reason, /hakaret \(mesaj\)/);
+});
+
+test('dosyalı mesajda uygunsuz metin engellenir, dosya yüklenmez', async () => {
+  siradakiKarar = { allowed: false, category: 'hakaret', error: false };
+  const r = await fetch(`${base}/api/messages/with-attachment`, dosyali('kötü söz'));
+  assert.equal(r.status, 201);
+  assert.equal(kayit.uploads, 0);
+  assert.equal(kayit.created[0].status, 'removed');
+  assert.equal(kayit.created[0].attachment, null);
+  assert.equal(kayit.created[0].user_id, 5);
+  assert.match(kayit.logs[0].flagged_reason, /dosyalı mesaj/);
+});
+
+test('dosyalı temiz mesaj yüklenir ve yayınlanır', async () => {
+  const r = await fetch(`${base}/api/messages/with-attachment`, dosyali('ekran görüntüsü'));
+  assert.equal(r.status, 201);
+  assert.equal(kayit.uploads, 1);
+  assert.equal(kayit.created[0].status, 'active');
+  assert.equal(kayit.created[0].attachment, 'https://cdn.example/dosya.png');
+});
+
+test('girişsiz dosyalı mesaj gönderilemez', async () => {
+  const istek = dosyali('selam'); istek.headers = {};
+  const r = await fetch(`${base}/api/messages/with-attachment`, istek);
+  assert.equal(r.status, 401);
+  assert.equal(kayit.uploads, 0);
+});
+
+const duzenlenebilir = () => {
+  const m = mesajNesnesi({ id: 42, user_id: 5, channel_id: 1, content: 'temiz', status: 'active' });
+  m.update = async (v) => { kayit.updated.push(v); Object.assign(m, v); };
+  return m;
+};
+
+test('düzenlemede uygunsuz metin mesajı kaldırır', async () => {
+  duzenlenecek = duzenlenebilir();
+  siradakiKarar = { allowed: false, category: 'spam', error: false };
+  const r = await fetch(`${base}/api/messages/42`, json('PATCH', { content: 'bedava kazan tıkla' }));
+  assert.equal(r.status, 200);
+  assert.equal(kayit.updated[0].status, 'removed');
+  assert.equal(kayit.updated[0].removal_reason, 'moderation');
+  assert.equal(kayit.updated[0].content, 'Mesaj kaldırıldı.');
+  assert.match(kayit.logs[0].flagged_reason, /spam \(düzenleme\)/);
+});
+
+test('düzenlemede temiz metin kaydedilir', async () => {
+  duzenlenecek = duzenlenebilir();
+  const r = await fetch(`${base}/api/messages/42`, json('PATCH', { content: 'düzeltilmiş metin' }));
+  assert.equal(r.status, 200);
+  assert.equal(kayit.updated[0].content, 'düzeltilmiş metin');
+  assert.equal(kayit.logs.length, 0);
+});
+
+test('model hata verirse mesaj şimdilik yayınlanır (karar bekliyor)', async () => {
+  siradakiKarar = { allowed: true, category: null, error: true };
+  const r = await fetch(`${base}/api/messages`, json('POST', { channel_id: 1, content: 'selam' }));
+  assert.equal(r.status, 201);
+  assert.equal(kayit.created[0].status, 'active');
+});
