@@ -85,12 +85,14 @@ function Badge({ className = '', children }) {
   return <span className={classNames('dashboard__badge', className)}>{children}</span>;
 }
 
-function AnimatedCounter({ value, suffix = '', decimals = 0, duration = 2 }) {
+function AnimatedCounter({ value, prefix = '', suffix = '', decimals = 0, duration = 2 }) {
   const ref = useRef(null);
   const isInView = useInView(ref, { once: true });
   const count = useMotionValue(0);
   const rounded = useTransform(count, (latest) =>
-    decimals > 0 ? latest.toFixed(decimals) : Math.round(latest).toLocaleString()
+    decimals > 0
+      ? latest.toLocaleString('tr-TR', { minimumFractionDigits: decimals, maximumFractionDigits: decimals })
+      : Math.round(latest).toLocaleString()
   );
   const [displayValue, setDisplayValue] = useState('0');
 
@@ -108,6 +110,7 @@ function AnimatedCounter({ value, suffix = '', decimals = 0, duration = 2 }) {
 
   return (
     <span ref={ref}>
+      {prefix}
       {displayValue}
       {suffix}
     </span>
@@ -185,6 +188,8 @@ export default function Dashboard() {
   const [activityData, setActivityData] = useState([]);
   const [trends, setTrends] = useState([]);
   const [channels, setChannels] = useState([]);
+  const [weeklyChannels, setWeeklyChannels] = useState([]);
+  const [trendMeta, setTrendMeta] = useState({ sampledMessageCount: 0 });
   const [jobListingStats, setJobListingStats] = useState({
     total: 0,
     active: 0,
@@ -204,6 +209,7 @@ export default function Dashboard() {
           axios.get('/dashboard/messages/per-channel'),
           axios.get('/dashboard/messages/weekly-trends'),
           axios.get('/dashboard/messages/weekly-activity'),
+          axios.get('/dashboard/messages/weekly-channels'),
         ]);
 
         results.forEach((result, index) => {
@@ -234,16 +240,30 @@ export default function Dashboard() {
           results[4]?.status === 'fulfilled'
             ? results[4].value.data?.data?.weeklyActivity || []
             : [];
+        const weeklyChannelRows =
+          results[5]?.status === 'fulfilled' ? results[5].value.data?.data?.channels || [] : [];
+        const sampledMessageCount =
+          results[3]?.status === 'fulfilled'
+            ? Number(results[3].value.data?.data?.sampledMessageCount || 0)
+            : 0;
 
         // Fallback değerlerle doldur
         const nextStats = [
           {
-            title: 'Aktif Kullanıcı',
+            title: 'Kayıtlı Kullanıcı',
             value: Number(global.totalUsers || 0),
             change: '',
             icon: Users,
-            description: 'Toplam kullanıcı',
+            description: 'Toplam kayıt',
             color: 'primary',
+          },
+          {
+            title: 'Aktif Kullanıcı',
+            value: Number(global.activeUsersLast7Days || 0),
+            change: '',
+            icon: Activity,
+            description: 'Son 7 günde mesaj yazan',
+            color: 'info',
           },
           {
             title: 'Günlük Mesaj',
@@ -268,6 +288,18 @@ export default function Dashboard() {
             icon: Hash,
             description: 'Son 7 gün',
             color: 'info',
+          },
+          {
+            title: 'Engellenen Mesaj',
+            value: Number(messageGlobal.blockedRateLast7Days || 0),
+            prefix: '%',
+            decimals: 1,
+            change: `${Number(messageGlobal.moderationRemovedLast7Days || 0)} / ${Number(
+              messageGlobal.textMessagesLast7Days || 0
+            )}`,
+            icon: Shield,
+            description: 'Son 7 gün, yapay zekâ moderasyonu',
+            color: 'accent',
           },
         ];
 
@@ -303,8 +335,24 @@ export default function Dashboard() {
               trend.summary ||
               trend.description ||
               'Bu kanalda öne çıkan teknik konular analiz edildi.',
+            channel: trend.channel || null,
             mentions: Number(trend.mentions || trend.count || 0),
             hot: Boolean(trend.hot || index === 0),
+          }))
+        );
+        setTrendMeta({ sampledMessageCount });
+
+        // Öneri Şekil 3: kanal, mesaj, katılan kişi, trend konular (son 7 gün)
+        setWeeklyChannels(
+          weeklyChannelRows.map((row) => ({
+            name: row.channel_name,
+            messages: Number(row.message_count || 0),
+            participants: Number(row.participant_count || 0),
+            blocked: Number(row.blocked_count || 0),
+            topics: trendData
+              .filter((t) => t.channel && t.channel === row.channel_name)
+              .map((t) => t.title || t.topic)
+              .filter(Boolean),
           }))
         );
 
@@ -558,7 +606,7 @@ export default function Dashboard() {
                   <p className="dashboard__hero-stat-value">
                     <AnimatedCounter value={stats[0]?.value || 0} suffix="+" />
                   </p>
-                  <p className="dashboard__hero-stat-label">Aktif Geliştirici</p>
+                  <p className="dashboard__hero-stat-label">Kayıtlı Geliştirici</p>
                 </div>
               </motion.div>
               <motion.div
@@ -568,7 +616,7 @@ export default function Dashboard() {
                 <MessageSquare className="h-5 w-5" />
                 <div>
                   <p className="dashboard__hero-stat-value">
-                    <AnimatedCounter value={stats[1]?.value || 0} />
+                    <AnimatedCounter value={stats[2]?.value || 0} />
                   </p>
                   <p className="dashboard__hero-stat-label">Günlük Mesaj</p>
                 </div>
@@ -620,7 +668,11 @@ export default function Dashboard() {
                       <div className="dashboard__stat-info">
                         <p className="dashboard__stat-title">{stat.title}</p>
                         <p className="dashboard__stat-value">
-                          <AnimatedCounter value={stat.value} />
+                          <AnimatedCounter
+                            value={stat.value}
+                            prefix={stat.prefix || ''}
+                            decimals={stat.decimals || 0}
+                          />
                         </p>
                         <div className="dashboard__stat-change">
                           <span className="dashboard__stat-change-value">{stat.change}</span>
@@ -1008,6 +1060,9 @@ export default function Dashboard() {
                               <span className="dashboard__trend-rank">#{index + 1}</span>
 
                               <h4 className="dashboard__trend-title">{trend.title}</h4>
+                              {trend.channel && (
+                                <span className="dashboard__trend-channel">#{trend.channel}</span>
+                              )}
                             </div>
 
                             <p className="dashboard__trend-summary">{trend.content}</p>
@@ -1029,6 +1084,10 @@ export default function Dashboard() {
                   <div className="dashboard__empty-state">Trend verisi bulunamadı.</div>
                 )}
               </motion.div>
+              <p className="dashboard__trends-footnote">
+                Son 7 gün · {trendMeta.sampledMessageCount} mesaj analiz edildi · sayı, konudan
+                bahseden mesaj sayısıdır
+              </p>
             </CardContent>
           </Card>
 
@@ -1107,6 +1166,52 @@ export default function Dashboard() {
             </CardContent>
           </Card>
         </div>
+
+        <Card className="dashboard__weekly-card">
+          <CardHeader className="dashboard__card-head">
+            <div className="dashboard__channels-header">
+              <div>
+                <CardTitle>Haftalık Kanal Özeti</CardTitle>
+                <CardDescription>
+                  Son 7 gün: kanal başına mesaj, katılan kişi, engellenen mesaj ve öne çıkan konular
+                </CardDescription>
+              </div>
+              <Activity className="h-5 w-5 dashboard-icon--c2" />
+            </div>
+          </CardHeader>
+          <CardContent className="dashboard__card-body">
+            {weeklyChannels.length > 0 ? (
+              <div className="dashboard__weekly-table-wrap">
+                <table className="dashboard__weekly-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Kanal</th>
+                      <th scope="col" className="dashboard__weekly-num">Mesaj</th>
+                      <th scope="col" className="dashboard__weekly-num">Katılan kişi</th>
+                      <th scope="col" className="dashboard__weekly-num">Engellenen</th>
+                      <th scope="col">Öne çıkan konular</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {weeklyChannels.map((row) => (
+                      <tr key={row.name}>
+                        <td className="dashboard__weekly-channel">#{row.name}</td>
+                        <td className="dashboard__weekly-num">{row.messages}</td>
+                        <td className="dashboard__weekly-num">{row.participants}</td>
+                        <td className="dashboard__weekly-num">{row.blocked}</td>
+                        <td className="dashboard__weekly-topics">
+                          {row.topics.length ? row.topics.join(', ') : '—'}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <div className="dashboard__empty-state">Son 7 günde mesaj yazılan kanal yok.</div>
+            )}
+          </CardContent>
+        </Card>
       </main>
 
       <motion.footer

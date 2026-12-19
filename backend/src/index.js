@@ -1,6 +1,8 @@
 import { startJobPostExpirationCron } from '../jobPostExpirationCron.js';
+import { startWeeklyTrendCron } from '../weeklyTrendCron.js';
 
 startJobPostExpirationCron();
+startWeeklyTrendCron();
 import express from 'express';
 import dotenv from 'dotenv';
 import http from 'http';

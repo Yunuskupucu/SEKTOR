@@ -1,5 +1,6 @@
-import { Op, fn, col } from "sequelize";
-import { extractWeeklyTrends } from "../api/geminiModeration.js";
+import { Op, fn, col, QueryTypes } from "sequelize";
+import sequelize from "../lib/db.js";
+import { computeWeeklyTrends, getTrendHistory } from "../lib/weeklyTrends.js";
 import User from "../models/user.model.js";
 import Channel from "../models/channel.model.js";
 import Message from "../models/message.model.js";
@@ -24,6 +25,7 @@ export const getPublicGlobalStats = async (req, res, next) => {
   activeJobPosts,
   passiveJobPosts,
   activeChannelsLast7Days,
+  activeUsersLast7Days,
 ] = await Promise.all([
   User.count(),
   Channel.count(),
@@ -56,6 +58,15 @@ export const getPublicGlobalStats = async (req, res, next) => {
       timestamp: { [Op.gte]: sevenDaysAgo },
     },
   }),
+
+  // Son 7 günde en az bir mesaj yazan kullanıcı
+  Message.count({
+    distinct: true,
+    col: "user_id",
+    where: {
+      timestamp: { [Op.gte]: sevenDaysAgo },
+    },
+  }),
 ]);
 
 return res.json({
@@ -67,6 +78,7 @@ return res.json({
     activeJobPosts,
     passiveJobPosts,
     activeChannelsLast7Days,
+    activeUsersLast7Days,
   },
 });
   } catch (error) {
@@ -87,7 +99,11 @@ export const getMessageGlobalStats = async (req, res, next) => {
       totalMessages,
       messagesLast7Days,
       messagesLast24Hours,
-      removedMessagesLast7Days, // 
+      removedMessagesLast7Days,
+      textMessagesLast7Days,
+      moderationRemovedLast7Days,
+      textMessagesTotal,
+      moderationRemovedTotal,
     ] = await Promise.all([
       Message.count(),
 
@@ -110,7 +126,16 @@ export const getMessageGlobalStats = async (req, res, next) => {
           timestamp: { [Op.gte]: sevenDaysAgo },
         },
       }),
+
+      // Engellenen mesaj oranı: yalnızca yapay zekânın engellediği metin mesajları / gönderilen metin mesajları.
+      // Kullanıcının kendi sildiği mesajlar ve ilan duyuruları sayılmaz.
+      Message.count({ where: { type: { [Op.ne]: "job_post" }, timestamp: { [Op.gte]: sevenDaysAgo } } }),
+      Message.count({ where: { removal_reason: "moderation", timestamp: { [Op.gte]: sevenDaysAgo } } }),
+      Message.count({ where: { type: { [Op.ne]: "job_post" } } }),
+      Message.count({ where: { removal_reason: "moderation" } }),
     ]);
+
+    const rate = (part, whole) => (whole ? Math.round((part / whole) * 1000) / 10 : 0);
 
     return res.json({
       success: true,
@@ -118,7 +143,13 @@ export const getMessageGlobalStats = async (req, res, next) => {
         totalMessages,
         messagesLast7Days,
         messagesLast24Hours,
-        removedMessagesLast7Days, 
+        removedMessagesLast7Days,
+        textMessagesLast7Days,
+        moderationRemovedLast7Days,
+        blockedRateLast7Days: rate(moderationRemovedLast7Days, textMessagesLast7Days),
+        textMessagesTotal,
+        moderationRemovedTotal,
+        blockedRateTotal: rate(moderationRemovedTotal, textMessagesTotal),
       },
     });
   } catch (error) {
@@ -178,107 +209,73 @@ export const getWeeklyTrends = async (req, res, next) => {
       cachedTrendsAt &&
       now.getTime() - cachedTrendsAt.getTime() < TREND_CACHE_DURATION
     ) {
-      return res.json({
-        success: true,
-        data: {
-          fromCache: true,
-          trends: cachedTrends,
-        },
-      });
+      return res.json({ success: true, data: { ...cachedTrends, fromCache: true } });
     }
 
-    const sevenDaysAgo = new Date();
-    sevenDaysAgo.setDate(now.getDate() - 7);
+    const { from, to, trends, sampledMessageCount } = await computeWeeklyTrends({ to: now, save: true });
 
-    console.log("[getWeeklyTrends] Haftalık trendler için mesajlar çekiliyor...");
+    const data = {
+      from,
+      to,
+      fromCache: false,
+      sampledMessageCount,
+      trends: trends.length
+        ? trends
+        : [
+            {
+              title: sampledMessageCount ? "Veri alınamadı" : "Bu hafta yeterli mesaj yok",
+              content: sampledMessageCount
+                ? "Trend verisi şu anda alınamıyor. API limiti dolmuş olabilir."
+                : "Son 7 günde analiz edilecek teknik mesaj bulunamadı.",
+              channel: null,
+              mentions: 0,
+              hot: false,
+            },
+          ],
+    };
+
+    // Yalnızca gerçek sonuçlar önbelleğe alınır; hata olursa bir sonraki istekte yeniden denenir.
+    if (trends.length) {
+      cachedTrends = data;
+      cachedTrendsAt = now;
+    }
+
+    return res.json({ success: true, data });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+/** Kayıtlı haftalık trend geçmişi (rapor için). */
+export const getWeeklyTrendHistory = async (req, res, next) => {
+  try {
+    const weeks = Math.min(Math.max(parseInt(req.query.weeks, 10) || 8, 1), 52);
+    const history = await getTrendHistory(weeks);
+    return res.json({ success: true, data: { history } });
+  } catch (error) {
+    return next(error);
+  }
+};
+
+/** Son 7 gün, kanal başına: mesaj, katılan kişi, engellenen mesaj (öneri Şekil 3). */
+export const getWeeklyChannelTable = async (req, res, next) => {
+  try {
     const jobChannelId = await getOrCreateJobChannelId();
-    const rows = await Message.findAll({
-      attributes: ["id", "content", "timestamp", "channel_id"],
-      where: {
-        status: "active",
-        content: { [Op.ne]: "Mesaj kaldırıldı." },
-        type: { [Op.ne]: "job_post" },
-        channel_id: { [Op.ne]: jobChannelId },
-      },
-      include: [
-        {
-          model: Channel,
-          attributes: ["id", "name"],
-        },
-      ],
-      order: [["timestamp", "DESC"]],
-      limit: 100,
-    });
-    const messages = rows
-  .map((r) => ({
-    channelName: r.Channel?.name || "Bilinmeyen Kanal",
-    content: (r.content || "").trim().slice(0, 300),
-  }))
-  .filter((message) => message.content)
-  .slice(0, 100);
-  const channelMessageCounts = {};
-
-  messages.forEach((message) => {
-    const channelName = message.channelName || "Bilinmeyen Kanal";
-    channelMessageCounts[channelName] = (channelMessageCounts[channelName] || 0) + 1;
-  });
-  console.log("========== DASHBOARD TREND MESAJ SAYILARI ==========");
-console.log("Toplam analiz edilen mesaj sayısı:", messages.length);
-console.table(channelMessageCounts);
-
-console.log("weekly-trends endpoint çalıştı");
-console.log("Gemini'ye gönderilen mesaj sayısı:", messages.length);
-
-
-console.log(
-  "[getWeeklyTrends] extractWeeklyTrends fonksiyonu çağrılıyor. Mesaj örnekleri:",
-  messages.slice(0, 2)
-);
-
-let rawTrends = [];
-
-try {
-  rawTrends = await extractWeeklyTrends(messages);
-  console.log("[getWeeklyTrends] extractWeeklyTrends API yanıtı:", rawTrends);
-} catch (err) {
-  console.error("[getWeeklyTrends] extractWeeklyTrends çağrısı hata verdi:", err);
-}
-
-const trends = Array.isArray(rawTrends)
-  ? rawTrends.map((trend) => ({
-      ...trend,
-      mentions: channelMessageCounts[trend.title] || 0,
-    }))
-  : [];
-
-
-
-const safeTrends =
-  trends && trends.length
-    ? trends
-    : [
-        {
-          title: "Veri alınamadı",
-          content: "Trend verisi şu anda alınamıyor. API limiti dolmuş olabilir.",
-          mentions: 0,
-          hot: false,
-        },
-      ];
-
-cachedTrends = safeTrends;
-cachedTrendsAt = now;
-
-return res.json({
-  success: true,
-  data: {
-    from: sevenDaysAgo,
-    to: now,
-    fromCache: false,
-    trends: safeTrends,
-    sampledMessageCount: messages.length,
-  },
-});
-
+    const rows = await sequelize.query(
+      `SELECT c.id AS channel_id,
+              c.name AS channel_name,
+              COUNT(m.id)::int AS message_count,
+              COUNT(DISTINCT m.user_id)::int AS participant_count,
+              COUNT(m.id) FILTER (WHERE m.removal_reason = 'moderation')::int AS blocked_count
+         FROM channels c
+         JOIN messages m ON m.channel_id = c.id
+        WHERE m.timestamp >= NOW() - INTERVAL '7 days'
+          AND c.id <> :jobChannelId
+        GROUP BY c.id, c.name
+        ORDER BY message_count DESC, c.name ASC`,
+      { replacements: { jobChannelId }, type: QueryTypes.SELECT }
+    );
+    return res.json({ success: true, data: { channels: rows } });
   } catch (error) {
     return next(error);
   }
