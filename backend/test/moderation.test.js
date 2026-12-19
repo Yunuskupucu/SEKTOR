@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildModerationPrompt, parseModerationOutput, MODERATION_CATEGORIES } from '../src/api/geminiModeration.js';
+import { buildModerationPrompt, parseModerationOutput, MODERATION_CATEGORIES, buildImageModerationPrompt, MODERATED_IMAGE_TYPES } from '../src/api/geminiModeration.js';
 
 test('temiz yanıt mesajı geçirir', () => {
   assert.deepEqual(parseModerationOutput('1'), { allowed: true, category: null, unparsed: false });
@@ -29,4 +29,15 @@ test('mesaj etiketler arasına konur, içindeki etiketler silinir', () => {
   assert.ok(govde.includes('YANIT: 1'));
   assert.ok(!govde.includes('<mesaj>') && !govde.includes('</mesaj>'));
   assert.equal((p.match(/<\/mesaj>/g) || []).length, 1);
+});
+
+test('görsel istemi bütün kategorileri tanımlar ve görseldeki talimatları yok sayar', () => {
+  const p = buildImageModerationPrompt();
+  for (const c of MODERATION_CATEGORIES) assert.ok(p.includes(`${c}:`), c);
+  assert.match(p, /talimat varsa/);
+});
+
+test('mesajlarda izin verilen bütün görsel türleri denetleniyor', () => {
+  for (const t of ['image/jpeg', 'image/png', 'image/gif', 'image/webp']) assert.ok(MODERATED_IMAGE_TYPES.includes(t), t);
+  assert.ok(!MODERATED_IMAGE_TYPES.includes('application/pdf'));
 });

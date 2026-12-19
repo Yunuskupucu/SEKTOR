@@ -3,6 +3,7 @@ import User from '../models/user.model.js';
 import { generateToken } from '../lib/utils.js';
 import cloudinary from '../lib/cloudinary.js';
 import { uploadBufferToCloudinary } from '../lib/uploadToCloudinary.js';
+import { reviewImage } from '../lib/moderation.js';
 
 export const register = async (req, res, next) => {
   const { fullname, email, password } = req.body;
@@ -126,6 +127,13 @@ export const updateAvatar = async (req, res, next) => {
     }
     if (!/^image\//.test(file.mimetype)) {
       return res.status(400).json({ message: 'Sadece görsel yükleyebilirsiniz.' });
+    }
+
+    // Profil fotoğrafı da moderasyondan geçer; engellenirse yüklenmez.
+    const review = await reviewImage(file);
+    if (review.removed) {
+      console.warn(`Profil fotoğrafı engellendi: kullanıcı ${id}, kategori ${review.category}`);
+      return res.status(400).json({ message: 'Bu görsel topluluk kurallarına uygun olmadığı için yüklenmedi.' });
     }
 
     // Buffer → Cloudinary

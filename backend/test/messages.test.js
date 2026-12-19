@@ -7,12 +7,18 @@ process.env.JWT_SECRET = 'test-gizli-anahtar';
 
 const kayit = { created: [], updated: [], logs: [], uploads: 0, emitted: [] };
 let siradakiKarar = { allowed: true, category: null, error: false };
+let siradakiGorselKarar = { allowed: true, category: null, error: false };
+let gorselDenetimSayisi = 0;
 let duzenlenecek;
 
 const mesajNesnesi = (veri) => ({ ...veri, toJSON() { return { ...veri }; } });
 
 mock.module('../src/api/geminiModeration.js', {
-  namedExports: { moderateText: async () => siradakiKarar },
+  namedExports: {
+    moderateText: async () => siradakiKarar,
+    moderateImage: async () => { gorselDenetimSayisi++; return siradakiGorselKarar; },
+    MODERATED_IMAGE_TYPES: ['image/jpeg', 'image/png', 'image/webp', 'image/gif'],
+  },
 });
 mock.module('../src/models/user.model.js', {
   defaultExport: { findByPk: async (id) => (Number(id) === 5 ? { id: 5, fullname: 'Test' } : null) },
@@ -60,18 +66,20 @@ const json = (method, body, auth = true) => ({
   headers: { 'content-type': 'application/json', ...(auth ? { cookie: cerez } : {}) },
   body: JSON.stringify(body),
 });
-const dosyali = (icerik) => {
+const dosyali = (icerik, tur = 'image/png', ad = 'a.png') => {
   const fd = new FormData();
   fd.append('channel_id', '1');
   fd.append('content', icerik);
   fd.append('user_id', '999');
-  fd.append('file', new Blob([Buffer.from('89504e47', 'hex')], { type: 'image/png' }), 'a.png');
+  fd.append('file', new Blob([Buffer.from('89504e47', 'hex')], { type: tur }), ad);
   return { method: 'POST', headers: { cookie: cerez }, body: fd };
 };
 
 beforeEach(() => {
   kayit.created = []; kayit.updated = []; kayit.logs = []; kayit.uploads = 0; kayit.emitted = [];
   siradakiKarar = { allowed: true, category: null, error: false };
+  siradakiGorselKarar = { allowed: true, category: null, error: false };
+  gorselDenetimSayisi = 0;
   duzenlenecek = undefined;
 });
 
@@ -118,6 +126,33 @@ test('dosyalı temiz mesaj yüklenir ve yayınlanır', async () => {
   assert.equal(kayit.uploads, 1);
   assert.equal(kayit.created[0].status, 'active');
   assert.equal(kayit.created[0].attachment, 'https://cdn.example/dosya.png');
+});
+
+test('uygunsuz görsel engellenir, dosya yüklenmez', async () => {
+  siradakiGorselKarar = { allowed: false, category: 'spam', error: false };
+  const r = await fetch(`${base}/api/messages/with-attachment`, dosyali('bakın'));
+  assert.equal(r.status, 201);
+  assert.equal(gorselDenetimSayisi, 1);
+  assert.equal(kayit.uploads, 0);
+  assert.equal(kayit.created[0].status, 'removed');
+  assert.equal(kayit.created[0].removal_reason, 'moderation');
+  assert.equal(kayit.created[0].attachment, null);
+  assert.match(kayit.logs[0].flagged_reason, /spam \(görsel\)/);
+});
+
+test('metin yazılmadan gönderilen görsel de denetlenir', async () => {
+  siradakiGorselKarar = { allowed: false, category: 'cinsel', error: false };
+  const r = await fetch(`${base}/api/messages/with-attachment`, dosyali(''));
+  assert.equal(r.status, 201);
+  assert.equal(kayit.uploads, 0);
+  assert.match(kayit.logs[0].flagged_reason, /cinsel \(görsel\)/);
+});
+
+test('PDF görsel denetimine gönderilmez', async () => {
+  const r = await fetch(`${base}/api/messages/with-attachment`, dosyali('doküman', 'application/pdf', 'a.pdf'));
+  assert.equal(r.status, 201);
+  assert.equal(gorselDenetimSayisi, 0);
+  assert.equal(kayit.uploads, 1);
 });
 
 test('girişsiz dosyalı mesaj gönderilemez', async () => {

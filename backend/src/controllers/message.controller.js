@@ -6,7 +6,7 @@ import { validationResult } from "express-validator";
 import { handleSendMessage } from "../lib/handleSendMessage.js";
 import { uploadBufferToCloudinary } from "../lib/uploadToCloudinary.js";
 import { handleAiReply } from '../lib/handleAiReply.js';
-import { reviewText, logRemoval, REMOVED_CONTENT } from "../lib/moderation.js";
+import { reviewText, reviewImage, logRemoval, REMOVED_CONTENT } from "../lib/moderation.js";
 
 const withAttachmentUrl = (req, msg) => {
   const j = typeof msg.toJSON === "function" ? msg.toJSON() : msg;
@@ -185,8 +185,11 @@ export const sendMessageWithAttachment = async (req, res, next) => {
       return res.status(404).json({ message: "Kanal bulunamadı" });
     }
 
-    // Dosyanın yanındaki metin de denetlenir; engellenirse dosya hiç yüklenmez.
-    const review = await reviewText(content);
+    // Dosyanın yanındaki metin ve görselin kendisi denetlenir; biri engellenirse dosya hiç yüklenmez.
+    const [textReview, imageReview] = await Promise.all([reviewText(content), reviewImage(req.file)]);
+    const review = textReview.removed
+      ? { ...textReview, source: "dosyalı mesaj" }
+      : { ...imageReview, source: "görsel" };
 
     let attachment = null;
     if (req.file && !review.removed) {
@@ -208,7 +211,7 @@ export const sendMessageWithAttachment = async (req, res, next) => {
     });
 
     if (review.removed) {
-      await logRemoval({ message_id: newMessage.id, user_id, category: review.category, source: "dosyalı mesaj" });
+      await logRemoval({ message_id: newMessage.id, user_id, category: review.category, source: review.source });
     }
 
     const fullMessage = await Message.findByPk(newMessage.id, {
