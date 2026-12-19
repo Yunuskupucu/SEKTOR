@@ -27,7 +27,7 @@ const withAttachmentUrl = (req, msg) => {
 };
 
 // --- LAZY LOADING + LOG
-export const getMessagesByChannel = async (req, res) => {
+export const getMessagesByChannel = async (req, res, next) => {
   const { channel_id } = req.params;
 
 
@@ -123,16 +123,12 @@ export const getMessagesByChannel = async (req, res) => {
 
     res.status(200).json({ items, next, hasMore });
   } catch (error) {
-    console.error(`❌ [${rid}] getMessagesByChannel hata:`, error);
-    res
-      .status(500)
-      .json({ message: "Error fetching messages", error: error.message });
+    return next(error);
   }
 };
 
 
-export const sendMessage = async (req, res) => {
-  console.log("REST sendMessage endpoint çalıştı", req.body);
+export const sendMessage = async (req, res, next) => {
   const errors = validationResult(req);
   if (!errors.isEmpty()) {
     return res.status(400).json({ errors: errors.array() });
@@ -170,13 +166,12 @@ io.to(String(channel_id)).emit("newMessage", payload);
       }).catch((err) => console.error('❌ handleAiReply hata:', err));
     }
   } catch (error) {
-    console.error('❌ sendMessage hata:', error);
-    res.status(500).json({ message: 'Error sending message', error: error.message });
+    return next(error);
   }
 };
 
 
-export const sendMessageWithAttachment = async (req, res) => {
+export const sendMessageWithAttachment = async (req, res, next) => {
   const { channel_id, content } = req.body;
   const user_id = req.user?.id || req.body.user_id;
 
@@ -221,12 +216,11 @@ export const sendMessageWithAttachment = async (req, res) => {
 
     res.status(201).json(payload);
   } catch (error) {
-    console.error(" sendMessageWithAttachment hata:", error);
-    res.status(500).json({ message: "Sunucu hatası", error: error.message });
+    return next(error);
   }
 };
 //  MESAJ DÜZENLEME
-export const editMessage = async (req, res) => {
+export const editMessage = async (req, res, next) => {
   const { id } = req.params;
   const { content } = req.body;
   const user_id = req.user?.id;
@@ -264,12 +258,11 @@ export const editMessage = async (req, res) => {
 
     return res.status(200).json(payload);
   } catch (error) {
-    console.error(" editMessage hata:", error);
-    return res.status(500).json({ message: "Sunucu hatası", error: error.message });
+    return next(error);
   }
 };
 
-export const deleteMessageOrAttachment = async (req, res) => {
+export const deleteMessageOrAttachment = async (req, res, next) => {
   const { id } = req.params;
   const mode = (req.query.mode || "").toLowerCase(); 
   const user_id = req.user?.id;
@@ -319,7 +312,6 @@ export const deleteMessageOrAttachment = async (req, res) => {
 
     return res.status(200).json({ success: true });
   } catch (error) {
-    console.error(" deleteMessageOrAttachment hata:", error);
-    return res.status(500).json({ message: "Sunucu hatası", error: error.message });
+    return next(error);
   }
 };

@@ -4,7 +4,7 @@ import { generateToken } from '../lib/utils.js';
 import cloudinary from '../lib/cloudinary.js';
 import { uploadBufferToCloudinary } from '../lib/uploadToCloudinary.js';
 
-export const register = async (req, res) => {
+export const register = async (req, res, next) => {
   const { fullname, email, password } = req.body;
 
   try {
@@ -42,15 +42,11 @@ export const register = async (req, res) => {
       profile_picture_url: newUser.profile_picture_url,
     });
   } catch (error) {
-    console.error('Error in register controller:', error.message);
-    res.status(500).json({
-      message: 'Kullanıcı oluşturulurken hata oluştu',
-      error: error.message,
-    });
+    return next(error);
   }
 };
 
-export const login = async (req, res) => {
+export const login = async (req, res, next) => {
   const { email, password } = req.body;
 
   try {
@@ -77,11 +73,7 @@ export const login = async (req, res) => {
       profile_picture_url: user.profile_picture_url,
     });
   } catch (error) {
-    console.error('Error in login controller:', error.message);
-    res.status(500).json({
-      message: 'Giriş yapılırken hata oluştu',
-      error: error.message,
-    });
+    return next(error);
   }
 };
 
@@ -94,7 +86,7 @@ export const logout = (req, res) => {
   return res.status(200).json({ message: 'Çıkış yapıldı' });
 };
 
-export const updateProfile = async (req, res) => {
+export const updateProfile = async (req, res, next) => {
   try {
     const { fullname, email, github, linkedin, bio } = req.body;
     const id = req.user.id;
@@ -114,15 +106,11 @@ export const updateProfile = async (req, res) => {
 
     res.status(200).json(updatedUser);
   } catch (error) {
-    console.error('Error in updateProfile controller:', error.message);
-    res.status(500).json({
-      message: 'Profil güncellenirken hata oluştu',
-      error: error.message,
-    });
+    return next(error);
   }
 };
 
-export const updateAvatar = async (req, res) => {
+export const updateAvatar = async (req, res, next) => {
   try {
     const file = req.file;
     const id = req.user.id;
@@ -162,15 +150,11 @@ export const updateAvatar = async (req, res) => {
 
     res.status(200).json({ avatar: uploadResponse.secure_url });
   } catch (error) {
-    console.error('❌ Profil resmi yüklenemedi:', error);
-    res.status(500).json({
-      message: 'Profil resmi güncellenirken hata oluştu',
-      error: error.message,
-    });
+    return next(error);
   }
 };
 
-export const getProfile = async (req, res) => {
+export const getProfile = async (req, res, next) => {
   try {
     const id = req.user.id;
 
@@ -199,27 +183,19 @@ export const getProfile = async (req, res) => {
 
     res.status(200).json(formattedUser); 
   } catch (error) {
-    console.error('Error in getProfile controller:', error.message);
-    res.status(500).json({
-      message: 'Profil bilgileri getirilirken hata oluştu',
-      error: error.message,
-    });
+    return next(error);
   }
 };
 
-export const checkAuth = (req, res) => {
+export const checkAuth = (req, res, next) => {
   try {
     res.status(200).json(req.user);
   } catch (error) {
-    console.error('Error in checkAuth controller:', error.message);
-    res.status(500).json({
-      message: 'Kimlik doğrulama sırasında hata oluştu',
-      error: error.message,
-    });
+    return next(error);
   }
 };
 
-export const getPublicProfileById = async (req, res) => {
+export const getPublicProfileById = async (req, res, next) => {
   try {
     const { id } = req.params;
 
@@ -254,10 +230,6 @@ export const getPublicProfileById = async (req, res) => {
       },
     });
   } catch (error) {
-    console.error('Error in getPublicProfileById:', error.message);
-    return res.status(500).json({
-      message: 'Profil bilgileri getirilirken hata oluştu',
-      error: error.message,
-    });
+    return next(error);
   }
 };

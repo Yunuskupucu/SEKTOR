@@ -4,7 +4,7 @@ import { Op } from "sequelize";
 import { extractChannelDailySummary } from "../api/geminiModeration.js";
 
 
-export const getChannelStats = async (req, res) => {
+export const getChannelStats = async (req, res, next) => {
   const rawId = req.params.channel_id;
   const channelId = Number(rawId);
 
@@ -40,13 +40,7 @@ export const getChannelStats = async (req, res) => {
       },
     });
   } catch (error) {
-    console.error("getChannelStats error:", error);
-
-    return res.status(500).json({
-      success: false,
-      message: "Kanal bilgisi alınamadı.",
-      error: process.env.NODE_ENV === "development" ? error.message : undefined,
-    });
+    return next(error);
   }
 };
 
@@ -55,7 +49,7 @@ const channelTrendCache = new Map();
 
 const CHANNEL_TREND_CACHE_DURATION = 24 * 60 * 60 * 1000;
 
-export const getChannelWeeklyTrends = async (req, res) => {
+export const getChannelWeeklyTrends = async (req, res, next) => {
   const rawId = req.params.channel_id;
   const channelId = Number(rawId);
 
@@ -191,12 +185,6 @@ console.log(
       },
     });
   } catch (error) {
-    console.error("getChannelWeeklyTrends error:", error);
-
-    return res.status(500).json({
-      success: false,
-      message: "Kanal trend analizi alınamadı.",
-      error: process.env.NODE_ENV === "development" ? error.message : undefined,
-    });
+    return next(error);
   }
 };

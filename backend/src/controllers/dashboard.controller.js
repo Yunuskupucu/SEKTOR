@@ -10,7 +10,7 @@ let cachedTrends = null;
 let cachedTrendsAt = null;
 const TREND_CACHE_DURATION = 30 * 60 * 1000; // 30 dakika
 
-export const getPublicGlobalStats = async (req, res) => {
+export const getPublicGlobalStats = async (req, res, next) => {
   try {
     const now = new Date();
 
@@ -70,16 +70,11 @@ return res.json({
   },
 });
   } catch (error) {
-    console.error("getPublicGlobalStats error:", error);
-    return res.status(500).json({
-      success: false,
-      message: "Sunucu hatası. Global istatistikler alınamadı.",
-      error: process.env.NODE_ENV === "development" ? error.message : undefined,
-    });
+    return next(error);
   }
 };
 
-export const getMessageGlobalStats = async (req, res) => {
+export const getMessageGlobalStats = async (req, res, next) => {
   try {
     const now = new Date();
     const sevenDaysAgo = new Date();
@@ -127,16 +122,11 @@ export const getMessageGlobalStats = async (req, res) => {
       },
     });
   } catch (error) {
-    console.error("getMessageGlobalStats error:", error);
-    return res.status(500).json({
-      success: false,
-      message: "Sunucu hatası. Mesaj istatistikleri alınamadı.",
-      error: process.env.NODE_ENV === "development" ? error.message : undefined,
-    });
+    return next(error);
   }
 }; 
 
-export const getMessageStatsPerChannel = async (req, res) => {
+export const getMessageStatsPerChannel = async (req, res, next) => {
   try {
     const messageCounts = await Message.findAll({
       attributes: [
@@ -175,16 +165,11 @@ export const getMessageStatsPerChannel = async (req, res) => {
       },
     });
   } catch (error) {
-    console.error("getMessageStatsPerChannel error:", error);
-    return res.status(500).json({
-      success: false,
-      message: "Sunucu hatası. Kanal bazlı mesaj istatistikleri alınamadı.",
-      error: process.env.NODE_ENV === "development" ? error.message : undefined,
-    });
+    return next(error);
   }
 };
 
-export const getWeeklyTrends = async (req, res) => {
+export const getWeeklyTrends = async (req, res, next) => {
   try {
     const now = new Date();
 
@@ -295,30 +280,11 @@ return res.json({
 });
 
   } catch (error) {
-    console.error("getWeeklyTrends error:", error.message);
-    console.error("getWeeklyTrends error full:", error);
-   
-    return res.json({
-      success: true,
-      data: {
-        fromCache: true,
-        trends: [
-          {
-            topic: "Veri alınamadı",
-            category: "Genel",
-            mentions: 0,
-            growth: 0,
-            summary: "Trend verisi şu anda alınamıyor.",
-            hot: false
-          }
-        ],
-        sampledMessageCount: 0,
-      },
-    });
+    return next(error);
   }
 };
 
-export const getWeeklyActivityStats = async (req, res) => {
+export const getWeeklyActivityStats = async (req, res, next) => {
   try {
     const now = new Date();
     const sevenDaysAgo = new Date();
@@ -351,11 +317,6 @@ export const getWeeklyActivityStats = async (req, res) => {
       },
     });
   } catch (error) {
-    console.error("getWeeklyActivityStats error:", error);
-    return res.status(500).json({
-      success: false,
-      message: "Haftalık aktivite alınamadı",
-      error: process.env.NODE_ENV === "development" ? error.message : undefined,
-    });
+    return next(error);
   }
 };

@@ -6,7 +6,7 @@ import Message from '../models/message.model.js';
 import User from '../models/user.model.js';
 import Channel from '../models/channel.model.js';
 
-export const createJobPostInChannel = async (req, res) => {
+export const createJobPostInChannel = async (req, res, next) => {
   const user_id = req.user?.id;
   if (!user_id) {
     return res.status(401).json({ message: 'Yetkisiz erişim' });
@@ -63,12 +63,11 @@ export const createJobPostInChannel = async (req, res) => {
 
     res.status(201).json({ job: result.job, message: result.msg });
   } catch (err) {
-    console.error('createJobPostInChannel:', err);
-    res.status(500).json({ message: 'Error creating job post', error: err.message });
+    return next(err);
   }
 };
 
-export const getJobPostsForJobChannel = async (req, res) => {
+export const getJobPostsForJobChannel = async (req, res, next) => {
   try {
     const jobChannelId = await getOrCreateJobChannelId();
 
@@ -93,12 +92,11 @@ export const getJobPostsForJobChannel = async (req, res) => {
 
     res.json(jobs);
   } catch (err) {
-    console.error(' getJobPostsForJobChannel:', err);
-    res.status(500).json({ message: 'Error fetching job posts', error: err.message });
+    return next(err);
   }
 };
 
-export const updateJobPost = async (req, res) => {
+export const updateJobPost = async (req, res, next) => {
   try {
     const userId = req.user.id;
     const { id } = req.params;
@@ -147,15 +145,11 @@ export const updateJobPost = async (req, res) => {
       data: jobPost,
     });
   } catch (error) {
-    console.error("updateJobPost error:", error);
-    return res.status(500).json({
-      success: false,
-      message: "İş ilanı güncellenirken hata oluştu.",
-    });
+    return next(error);
   }
 };
 
-export const passiveJobPost = async (req, res) => {
+export const passiveJobPost = async (req, res, next) => {
   try {
     const userId = req.user.id;
     const { id } = req.params;
@@ -187,15 +181,11 @@ export const passiveJobPost = async (req, res) => {
       data: jobPost,
     });
   } catch (error) {
-    console.error("passiveJobPost error:", error);
-    return res.status(500).json({
-      success: false,
-      message: "İş ilanı pasif hale getirilirken hata oluştu.",
-    });
+    return next(error);
   }
 };
 
-export const deleteJobPost = async (req, res) => {
+export const deleteJobPost = async (req, res, next) => {
   try {
     const userId = req.user.id;
     const { id } = req.params;
@@ -223,10 +213,6 @@ export const deleteJobPost = async (req, res) => {
       message: "İş ilanı silindi.",
     });
   } catch (error) {
-    console.error("deleteJobPost error:", error);
-    return res.status(500).json({
-      success: false,
-      message: "İş ilanı silinirken hata oluştu.",
-    });
+    return next(error);
   }
 };

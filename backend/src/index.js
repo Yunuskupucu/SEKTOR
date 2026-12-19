@@ -18,6 +18,7 @@ import jobRoutes from './routes/job.routes.js';
 import { connectDb } from './lib/db.js';
 import { handleSendMessage } from './lib/handleSendMessage.js';
 import { handleAiReply } from './lib/handleAiReply.js';
+import { notFound, errorHandler } from './middleware/error.middleware.js';
 import passport from './lib/passport.js';
 dotenv.config();
 
@@ -144,6 +145,12 @@ io.on('connection', (socket) => {
   });
 });
 
+app.use(notFound);
+app.use(errorHandler);
+
+process.on('unhandledRejection', (reason) => {
+  console.error('[HATA] Yakalanmamış promise reddi:', reason);
+});
 
 app.set('io', io);
 
