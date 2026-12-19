@@ -8,6 +8,10 @@ export const REMOVED_CONTENT = 'Mesaj kaldırıldı.';
  * Dönen değer: { removed, category, error }
  */
 export const reviewText = async (text) => {
+  // Yalnızca ölçüm/test ortamı için: MODERATION_ENABLED=false moderasyonu atlar. Varsayılan açık.
+  if (process.env.MODERATION_ENABLED === 'false') {
+    return { removed: false, category: null, error: false };
+  }
   if (typeof text !== 'string' || !text.trim()) {
     return { removed: false, category: null, error: false };
   }
