@@ -11,7 +11,7 @@ import {
 import { protectRoute } from '../middleware/auth.middleware.js';
 import upload from "../middleware/uploadMiddleware.js";
 import passport from "../lib/passport.js";
-import { generateToken } from "../lib/utils.js";
+import { generateToken, getFrontendUrl } from "../lib/utils.js";
 import { getPublicProfileById } from "../controllers/auth.controller.js";
 const router = express.Router();
 
@@ -43,21 +43,23 @@ router.post(
 
 router.get("/google", passport.authenticate("google", { scope:["profile","email"], session:false }));
 router.get("/google/callback",
-  passport.authenticate("google", { session:false, failureRedirect: "http://localhost:5173/login" }),
- (req,res)=>{
-   generateToken(req.user.id, res);
-   res.set('Cache-Control', 'no-store');
-  return res.redirect(303, "http://localhost:5173/app");
-});
+  (req, res, next) =>
+    passport.authenticate("google", { session:false, failureRedirect: `${getFrontendUrl()}/login` })(req, res, next),
+  (req,res)=>{
+    generateToken(req.user.id, res);
+    res.set('Cache-Control', 'no-store');
+    return res.redirect(303, `${getFrontendUrl()}/app`);
+  });
 
 
 router.get("/github", passport.authenticate("github", { scope:["user:email"], session:false }));
 router.get("/github/callback",
-  passport.authenticate("github", { session:false, failureRedirect: "http://localhost:5173/login" }),
+  (req, res, next) =>
+    passport.authenticate("github", { session:false, failureRedirect: `${getFrontendUrl()}/login` })(req, res, next),
   (req,res)=>{
     generateToken(req.user.id, res);
     res.set('Cache-Control', 'no-store');
-    return res.redirect(303, "http://localhost:5173/app");
+    return res.redirect(303, `${getFrontendUrl()}/app`);
   }
 );
 

@@ -5,7 +5,8 @@ dotenv.config();
 
 const sequelize = new Sequelize(process.env.DATABASE_URL, {
   dialect: "postgres",
-  dialectOptions: { ssl: { require: true, rejectUnauthorized: false } },
+  // Yerel test veritabanında SSL yoksa DB_SSL=false verilebilir; varsayılan SSL açık.
+  dialectOptions: process.env.DB_SSL === "false" ? {} : { ssl: { require: true, rejectUnauthorized: false } },
   logging: false,
 });
 
