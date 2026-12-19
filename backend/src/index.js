@@ -16,8 +16,7 @@ import messageRoutes from './routes/message.routes.js';
 import channelRoutes from './routes/channel.routes.js';
 import jobRoutes from './routes/job.routes.js';
 import { connectDb } from './lib/db.js';
-import { handleSendMessage } from './lib/handleSendMessage.js';
-import { handleAiReply } from './lib/handleAiReply.js';
+import { socketAuth, registerSocketHandlers } from './lib/socketHandlers.js';
 import { notFound, errorHandler } from './middleware/error.middleware.js';
 import passport from './lib/passport.js';
 dotenv.config();
@@ -91,59 +90,8 @@ app.use((req, res, next) => {
   next();
 });
 
-io.on('connection', (socket) => {
-  console.log('Socket connected:', socket.id);
-
-  socket.on('joinChannel', (channel_id) => {
-    const room = String(channel_id);
-    socket.join(room);
-
-  });
-
-  socket.on('leaveChannel', (channel_id) => {
-    const room = String(channel_id);
-    socket.leave(room);
-    console.log(` Left channel: ${room}`);
-  });
-
-  socket.on('sendMessage', async (data) => {
-    console.log(" BACKEND SOCKET sendMessage geldi:", data);
-    const { user_id, channel_id, content } = data;
-
-    try {
-      const room = String(channel_id);
-
-      const fullMessage = await handleSendMessage({ user_id, channel_id, content });
-
-
-      io.to(room).emit('newMessage', fullMessage);
-
-
-
-      if (/@ai\b/i.test(content) && fullMessage.status !== 'removed') {
-        console.log(' handleAiReply başlıyor...');
-        try {
-          await handleAiReply({
-            channel_id,
-            question: content,
-            io,
-            req: null,
-            historySize: 10,
-          });
-          console.log('handleAiReply tamamlandı');
-        } catch (aiErr) {
-          console.error(' handleAiReply içi hata:', aiErr.message, aiErr.stack);
-        }
-      }
-    } catch (error) {
-      console.error(' Socket mesaj hatası:', error.message, error.stack);
-    }
-  });
-
-  socket.on('disconnect', () => {
-    console.log(' Socket disconnected:', socket.id);
-  });
-});
+io.use(socketAuth);
+registerSocketHandlers(io);
 
 app.use(notFound);
 app.use(errorHandler);

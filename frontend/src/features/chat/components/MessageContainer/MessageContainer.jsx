@@ -12,6 +12,7 @@ import NoSelectedChannel from '../NoSelectedChannel/NoSelectedChannel';
 import { useTheme } from '@/hooks/useTheme';
 import axiosInstance from '@/services/api/axios';
 import { socket } from '@/services/socket/socket';
+import { toast } from 'react-hot-toast';
 import { useAuthStore } from '@/store/useAuthStore';
 
 const MessageContainer = ({ selectedChannel, onChannelClose }) => {
@@ -211,15 +212,21 @@ const onMessageDeleted = (deletedData) => {
   );
 };
 
+const onMessageError = (data) => {
+  toast.error(data?.message || 'Mesaj gönderilemedi.');
+};
+
     socket.on('newMessage', onNewMessage);
     socket.on('messageUpdated', onMessageUpdated);
     socket.on('messageDeleted', onMessageDeleted);
+    socket.on('messageError', onMessageError);
 
     return () => {
       socket.emit('leaveChannel', selectedChannel.id);
       socket.off('newMessage', onNewMessage);
       socket.off('messageUpdated', onMessageUpdated);
       socket.off('messageDeleted', onMessageDeleted);
+      socket.off('messageError', onMessageError);
     };
   }, [selectedChannel, mergeUniqueById, reloadSeq]);
 

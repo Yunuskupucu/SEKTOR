@@ -5,8 +5,7 @@ import Channel from "../models/channel.model.js";
 import { validationResult } from "express-validator";
 import { handleSendMessage } from "../lib/handleSendMessage.js";
 import { uploadBufferToCloudinary } from "../lib/uploadToCloudinary.js";
-import streamifier from "streamifier";
-import { handleAiReply } from '../lib/handleAiReply.js'
+import { handleAiReply } from '../lib/handleAiReply.js';
 
 const withAttachmentUrl = (req, msg) => {
   const j = typeof msg.toJSON === "function" ? msg.toJSON() : msg;
@@ -135,13 +134,13 @@ export const sendMessage = async (req, res, next) => {
   }
 
   const { channel_id, content } = req.body;
-  const user_id = req.user?.id || req.body.user_id;
+  // Gönderen her zaman oturumdaki kullanıcıdır (protectRoute); gövdedeki user_id dikkate alınmaz.
+  const user_id = req.user.id;
 
   try {
-    const user = await User.findByPk(user_id);
     const channel = await Channel.findByPk(channel_id);
-    if (!user || !channel) {
-      return res.status(404).json({ message: 'User or Channel not found' });
+    if (!channel) {
+      return res.status(404).json({ message: 'Kanal bulunamadı' });
     }
 
 
@@ -173,17 +172,16 @@ io.to(String(channel_id)).emit("newMessage", payload);
 
 export const sendMessageWithAttachment = async (req, res, next) => {
   const { channel_id, content } = req.body;
-  const user_id = req.user?.id || req.body.user_id;
+  const user_id = req.user.id;
 
   try {
     if (!content && !req.file) {
       return res.status(400).json({ message: "Mesaj veya dosya boş olamaz" });
     }
 
-    const user = await User.findByPk(user_id);
     const channel = await Channel.findByPk(channel_id);
-    if (!user || !channel) {
-      return res.status(404).json({ message: "Kullanıcı veya kanal bulunamadı" });
+    if (!channel) {
+      return res.status(404).json({ message: "Kanal bulunamadı" });
     }
 
 

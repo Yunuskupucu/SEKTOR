@@ -41,7 +41,7 @@ function segmentMessageForAiMirror(text) {
   return segments;
 }
 
-const MessageInput = ({ selectedChannel, onAttachmentUploaded, editingMessage, onEditCancel, onEditComplete }) => {
+const MessageInput = ({ selectedChannel, onAttachmentUploaded, editingMessage, onEditCancel, onEditComplete, onOptimisticSend }) => {
   const [message, setMessage] = useState('');
   const [isUpdating, setIsUpdating] = useState(false);
   const { theme } = useTheme();
@@ -76,7 +76,6 @@ const MessageInput = ({ selectedChannel, onAttachmentUploaded, editingMessage, o
     formData.append('file', file);
     formData.append('content', message);
     formData.append('channel_id', selectedChannel.id);
-    formData.append('user_id', authUser.id);
 
     try {
       const response = await fetch(
@@ -159,7 +158,6 @@ const MessageInput = ({ selectedChannel, onAttachmentUploaded, editingMessage, o
     }
 
     socket.emit('sendMessage', {
-      user_id: authUser.id,
       channel_id: selectedChannel.id,
       content: message,
       optimisticId,
