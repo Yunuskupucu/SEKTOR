@@ -65,6 +65,13 @@ export const cokSinifliMetrikler = (gercek, tahmin) => {
   return { n: gercek.length, accuracy: bol(dogru, gercek.length), accuracyGA95: wilson(dogru, gercek.length), makroF1, sinif };
 };
 
+/** Çok sınıflı karışıklık matrisi: matris[gercek][tahmin] = adet. siniflar sıralı verilir. */
+export const karisiklikMatrisi = (gercek, tahmin, siniflar) => {
+  const m = Object.fromEntries(siniflar.map((g) => [g, Object.fromEntries(siniflar.map((t) => [t, 0]))]));
+  gercek.forEach((g, i) => { if (g in m && tahmin[i] in m[g]) m[g][tahmin[i]]++; });
+  return m;
+};
+
 /** Yüzdelik (doğrusal ara değerleme). */
 export const yuzdelik = (degerler, p) => {
   if (!degerler.length) return null;

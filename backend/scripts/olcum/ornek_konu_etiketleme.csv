@@ -1,0 +1,7 @@
+id,metin,etiket_a,etiket_b,etiket
+1,"npm run build sırasında ""Cannot find module 'vite'"" hatası alıyorum, node_modules silip kurdum yine olmadı",kurulum_devops,kurulum_devops,
+2,useEffect içinde fetch yapınca sonsuz döngüye giriyor; bağımlılık dizisine state'i yazdım,hata_ayiklama,hata_ayiklama,
+3,REST ile GraphQL arasında hangisi ne zaman tercih edilmeli?,kavram_sorusu,mimari,mimari
+4,Junior frontend mülakatlarında canlı kodlama oluyor mu genelde?,kariyer,kariyer,
+5,Şirketimizde yaz dönemi backend stajı başvuruları açıldı; link kanal açıklamasında,is_staj,is_staj,
+6,Teşekkürler hocam çözüldü 🙏,sohbet,sohbet,
