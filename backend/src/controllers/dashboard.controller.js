@@ -1,6 +1,7 @@
 import { Op, fn, col, QueryTypes } from "sequelize";
 import sequelize from "../lib/db.js";
 import { getTrendsForDashboard, getTrendHistory } from "../lib/weeklyTrends.js";
+import { getTopicsForDashboard } from "../lib/weeklyTopics.js";
 import User from "../models/user.model.js";
 import Channel from "../models/channel.model.js";
 import Message from "../models/message.model.js";
@@ -230,6 +231,16 @@ export const getWeeklyTrends = async (req, res, next) => {
 };
 
 /** Kayıtlı haftalık trend geçmişi (rapor için). */
+/** Son 7 günün konu dağılımı (amaç kategorileri). En fazla günde bir kez hesaplanır. */
+export const getWeeklyTopicStats = async (req, res, next) => {
+  try {
+    const data = await getTopicsForDashboard();
+    return res.json({ success: true, data });
+  } catch (error) {
+    return next(error);
+  }
+};
+
 export const getWeeklyTrendHistory = async (req, res, next) => {
   try {
     const weeks = Math.min(Math.max(parseInt(req.query.weeks, 10) || 8, 1), 52);

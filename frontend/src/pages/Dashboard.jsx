@@ -35,6 +35,7 @@ import {
   CheckCircle2,
   Archive,
   Activity,
+  Tags,
 } from 'lucide-react';
 import { motion, useMotionValue, useTransform, animate, useInView } from 'framer-motion';
 import { useState, useEffect, useRef, useMemo } from 'react';
@@ -189,6 +190,7 @@ export default function Dashboard() {
   const [trends, setTrends] = useState([]);
   const [channels, setChannels] = useState([]);
   const [weeklyChannels, setWeeklyChannels] = useState([]);
+  const [topicStats, setTopicStats] = useState(null);
   const [trendMeta, setTrendMeta] = useState({ sampledMessageCount: 0 });
   const [jobListingStats, setJobListingStats] = useState({
     total: 0,
@@ -210,6 +212,7 @@ export default function Dashboard() {
           axios.get('/dashboard/messages/weekly-trends'),
           axios.get('/dashboard/messages/weekly-activity'),
           axios.get('/dashboard/messages/weekly-channels'),
+          axios.get('/dashboard/messages/weekly-topics'),
         ]);
 
         results.forEach((result, index) => {
@@ -341,6 +344,7 @@ export default function Dashboard() {
           }))
         );
         setTrendMeta({ sampledMessageCount });
+        setTopicStats(results[6]?.status === 'fulfilled' ? results[6].value.data?.data || null : null);
 
         // Öneri Şekil 3: kanal, mesaj, katılan kişi, trend konular (son 7 gün)
         setWeeklyChannels(
@@ -1209,6 +1213,66 @@ export default function Dashboard() {
               </div>
             ) : (
               <div className="dashboard__empty-state">Son 7 günde mesaj yazılan kanal yok.</div>
+            )}
+          </CardContent>
+        </Card>
+
+        <Card className="dashboard__weekly-card">
+          <CardHeader className="dashboard__card-head">
+            <div className="dashboard__channels-header">
+              <div>
+                <CardTitle>Konu Dağılımı</CardTitle>
+                <CardDescription>
+                  Son 7 günün mesajları, amaçlarına göre 12 kategoriye ayrıldı
+                </CardDescription>
+              </div>
+              <Tags className="h-5 w-5 dashboard-icon--c3" />
+            </div>
+          </CardHeader>
+          <CardContent className="dashboard__card-body">
+            {topicStats?.items?.length > 0 ? (
+              <>
+                <ul className="dashboard__topics" aria-label="Konu dağılımı">
+                  {topicStats.items.map((item) => {
+                    const percent = Math.round(item.share * 100);
+                    // Çubuklar en kalabalık kategoriye göre ölçeklenir; oran sağdaki yüzdede.
+                    const maxShare = topicStats.items[0].share || 1;
+                    return (
+                      <li
+                        key={item.category}
+                        className="dashboard__topic-row"
+                        title={`${item.label}: ${item.count} mesaj (%${percent})`}
+                      >
+                        <span className="dashboard__topic-label">{item.label}</span>
+                        <span className="dashboard__topic-track" aria-hidden="true">
+                          <span
+                            className="dashboard__topic-bar"
+                            style={{ width: `${Math.max((item.share / maxShare) * 100, 1.5)}%` }}
+                          />
+                        </span>
+                        <span className="dashboard__topic-value">
+                          %{percent}
+                          <span className="dashboard__sr-only"> ({item.count} mesaj)</span>
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+                <p className="dashboard__trends-footnote">
+                  {topicStats.classifiedMessageCount} mesaj sınıflandırıldı
+                  {topicStats.sampledMessageCount > topicStats.classifiedMessageCount
+                    ? ` (örneklenen ${topicStats.sampledMessageCount} mesajdan)`
+                    : ''}
+                  . Sınıflandırma yapay zekâ ile günde en fazla bir kez yapılır
+                  {topicStats.stale ? '; şu an son kayıtlı sonuç gösteriliyor' : ''}.
+                </p>
+              </>
+            ) : (
+              <div className="dashboard__empty-state">
+                {topicStats?.unavailable
+                  ? 'Konu dağılımı şu anda hesaplanamıyor. Daha sonra tekrar deneyin.'
+                  : 'Son 7 günde sınıflandırılacak mesaj yok.'}
+              </div>
             )}
           </CardContent>
         </Card>
