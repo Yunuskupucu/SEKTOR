@@ -6,7 +6,7 @@ import { validationResult } from "express-validator";
 import { handleSendMessage } from "../lib/handleSendMessage.js";
 import { uploadBufferToCloudinary } from "../lib/uploadToCloudinary.js";
 import { handleAiReply } from '../lib/handleAiReply.js';
-import { reviewText, reviewImage, logRemoval, REMOVED_CONTENT } from "../lib/moderation.js";
+import { reviewText, reviewFile, logRemoval, REMOVED_CONTENT } from "../lib/moderation.js";
 
 const withAttachmentUrl = (req, msg) => {
   const j = typeof msg.toJSON === "function" ? msg.toJSON() : msg;
@@ -185,11 +185,12 @@ export const sendMessageWithAttachment = async (req, res, next) => {
       return res.status(404).json({ message: "Kanal bulunamadı" });
     }
 
-    // Dosyanın yanındaki metin ve görselin kendisi denetlenir; biri engellenirse dosya hiç yüklenmez.
-    const [textReview, imageReview] = await Promise.all([reviewText(content), reviewImage(req.file)]);
+    // Dosyanın yanındaki metin ve dosyanın kendisi (görsel ya da PDF'in ilk sayfaları) denetlenir;
+    // biri engellenirse dosya hiç yüklenmez.
+    const [textReview, fileReview] = await Promise.all([reviewText(content), reviewFile(req.file)]);
     const review = textReview.removed
       ? { ...textReview, source: "dosyalı mesaj" }
-      : { ...imageReview, source: "görsel" };
+      : { ...fileReview, source: fileReview.kind || "dosyalı mesaj" };
 
     let attachment = null;
     if (req.file && !review.removed) {

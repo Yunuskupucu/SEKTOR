@@ -41,3 +41,10 @@ test('mesajlarda izin verilen bütün görsel türleri denetleniyor', () => {
   for (const t of ['image/jpeg', 'image/png', 'image/gif', 'image/webp']) assert.ok(MODERATED_IMAGE_TYPES.includes(t), t);
   assert.ok(!MODERATED_IMAGE_TYPES.includes('application/pdf'));
 });
+
+test('PDF istemi dokümana göre yazılır', () => {
+  const p = buildImageModerationPrompt('pdf');
+  assert.match(p, /PDF dokümanının ilk sayfalarını/);
+  assert.match(p, /Dokümandaki yazılar/);
+  for (const c of MODERATION_CATEGORIES) assert.ok(p.includes(`${c}:`), c);
+});

@@ -1,4 +1,5 @@
 import { moderateText, moderateImage, MODERATED_IMAGE_TYPES } from '../api/geminiModeration.js';
+import { PDFDocument } from 'pdf-lib';
 import FilterLog from '../models/filter_log.model.js';
 
 export const REMOVED_CONTENT = 'Mesaj kaldırıldı.';
@@ -47,9 +48,56 @@ export const reviewImage = async (file) => {
   return { removed: !allowed, category: allowed ? null : category, error: false };
 };
 
+/** PDF'lerin denetlenen sayfa sayısı (ekip kararı: yalnızca ilk sayfalar). */
+export const PDF_PAGE_LIMIT = 3;
+
+/** Geçersiz ya da şifreli PDF: kullanıcıya 400 ile açıklanır. */
+export class UnreadablePdfError extends Error {
+  constructor(message = 'PDF dosyası okunamadı. Lütfen geçerli ve şifresiz bir PDF yükleyin.') {
+    super(message);
+    this.name = 'UnreadablePdfError';
+    this.status = 400;
+    this.expose = true;
+  }
+}
+
+/** PDF'in ilk `limit` sayfasını yeni bir PDF olarak döndürür; kısa PDF'ler olduğu gibi kalır. */
+export const pdfFirstPages = async (buffer, limit = PDF_PAGE_LIMIT) => {
+  let doc;
+  try {
+    doc = await PDFDocument.load(buffer, { ignoreEncryption: true });
+  } catch {
+    throw new UnreadablePdfError();
+  }
+  if (doc.isEncrypted) throw new UnreadablePdfError('Şifreli PDF dosyaları kabul edilmiyor.');
+  const total = doc.getPageCount();
+  if (total <= limit) return { buffer: Buffer.from(buffer), pages: total, total };
+  const out = await PDFDocument.create();
+  const pages = await out.copyPages(doc, [...Array(limit).keys()]);
+  pages.forEach((p) => out.addPage(p));
+  return { buffer: Buffer.from(await out.save()), pages: limit, total };
+};
+
+/**
+ * Mesaja eklenen dosyayı denetler: görseller bütünüyle, PDF'ler ilk sayfalarıyla.
+ * Dönen değer: { removed, category, kind } (kind: 'görsel' | 'PDF' | null).
+ * Denetim yapılamazsa ModerationUnavailableError, PDF okunamazsa UnreadablePdfError fırlatır.
+ */
+export const reviewFile = async (file) => {
+  if (file?.mimetype === 'application/pdf') {
+    if (process.env.MODERATION_ENABLED === 'false') return { removed: false, category: null, kind: 'PDF' };
+    const { buffer } = await pdfFirstPages(file.buffer);
+    const { allowed, category, error } = await moderateImage(buffer, 'application/pdf');
+    if (error) throw new ModerationUnavailableError();
+    return { removed: !allowed, category: allowed ? null : category, kind: 'PDF' };
+  }
+  const r = await reviewImage(file);
+  return { removed: r.removed, category: r.category, kind: MODERATED_IMAGE_TYPES.includes(file?.mimetype) ? 'görsel' : null };
+};
+
 /**
  * Engellenen mesajı filter_logs tablosuna yazar.
- * source: 'mesaj' | 'dosyalı mesaj' | 'görsel' | 'düzenleme'
+ * source: 'mesaj' | 'dosyalı mesaj' | 'görsel' | 'PDF' | 'düzenleme'
  */
 export const logRemoval = async ({ message_id, user_id, category, source = 'mesaj' }) => {
   const reason = `AI moderasyon: ${category || 'uygunsuz içerik'} (${source})`.slice(0, 100);
