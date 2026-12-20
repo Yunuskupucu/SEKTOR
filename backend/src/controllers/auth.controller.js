@@ -3,7 +3,8 @@ import User from '../models/user.model.js';
 import { generateToken } from '../lib/utils.js';
 import cloudinary from '../lib/cloudinary.js';
 import { uploadBufferToCloudinary } from '../lib/uploadToCloudinary.js';
-import { reviewImage } from '../lib/moderation.js';
+import { reviewImage, reviewText } from '../lib/moderation.js';
+import { normalizeExpertise, publicProfileText } from '../lib/mentor.js';
 
 export const register = async (req, res, next) => {
   const { fullname, email, password } = req.body;
@@ -92,17 +93,35 @@ export const updateProfile = async (req, res, next) => {
     const { fullname, email, github, linkedin, bio } = req.body;
     const id = req.user.id;
 
-    const [updatedRows] = await User.update(
-      { fullname, email, github, linkedin, bio },
-      { where: { id } }
-    );
-
-    if (updatedRows === 0) {
+    const current = await User.findByPk(id, { attributes: ['id', 'bio', 'is_mentor', 'mentor_expertise'] });
+    if (!current) {
       return res.status(404).json({ message: 'Kullanıcı bulunamadı' });
     }
 
+    // E-mentorluk: alanlar gönderilmezse mevcut değer korunur.
+    const is_mentor = req.body.is_mentor === undefined ? current.is_mentor : req.body.is_mentor === true || req.body.is_mentor === 'true';
+    const mentor_expertise = req.body.mentor_expertise === undefined ? current.mentor_expertise : normalizeExpertise(req.body.mentor_expertise);
+    if (is_mentor && !mentor_expertise) {
+      return res.status(400).json({ message: 'Mentor olarak listelenmek için en az bir uzmanlık alanı yazın.' });
+    }
+
+    // Tanıtım metni ve uzmanlık alanları mentor listesinde herkese görünür: değiştiyse denetlenir.
+    const nextBio = bio === undefined ? current.bio : bio;
+    const changed = (nextBio || '') !== (current.bio || '') || (mentor_expertise || '') !== (current.mentor_expertise || '');
+    if (changed) {
+      const review = await reviewText(publicProfileText({ bio: nextBio, mentor_expertise }));
+      if (review.removed) {
+        return res.status(400).json({ message: 'Profil metni topluluk kurallarına uygun olmadığı için kaydedilmedi.' });
+      }
+    }
+
+    await User.update(
+      { fullname, email, github, linkedin, bio, is_mentor, mentor_expertise },
+      { where: { id } }
+    );
+
     const updatedUser = await User.findByPk(id, {
-      attributes: ['fullname', 'email', 'github', 'linkedin', 'bio', 'profile_picture_url'],
+      attributes: ['fullname', 'email', 'github', 'linkedin', 'bio', 'profile_picture_url', 'is_mentor', 'mentor_expertise'],
     });
 
     res.status(200).json(updatedUser);
@@ -175,6 +194,8 @@ export const getProfile = async (req, res, next) => {
         'github',
         'linkedin',
         'bio',
+        'is_mentor',
+        'mentor_expertise',
         ['created_at', 'createdAt'], // Sequelize'de alias kullanımı
       ],
     });

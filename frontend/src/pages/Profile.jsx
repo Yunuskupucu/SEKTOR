@@ -6,6 +6,7 @@ import {
   FaUser,
   FaLinkedin,
   FaGithub,
+  FaChalkboardTeacher,
 } from 'react-icons/fa';
 import styles from './Profile.module.scss';
 import Header from '@/components/layout/Header/Header';
@@ -20,6 +21,8 @@ const Profile = () => {
   const [linkedin, setLinkedin] = useState('');
   const [github, setGithub] = useState('');
   const [bio, setBio] = useState('');
+  const [isMentor, setIsMentor] = useState(false);
+  const [mentorExpertise, setMentorExpertise] = useState('');
   const [avatar, setAvatar] = useState(defaultAvatar);
   const [loading, setLoading] = useState(false);
   const { theme } = useTheme();
@@ -31,6 +34,8 @@ const Profile = () => {
       setLinkedin(authUser.linkedin || '');
       setGithub(authUser.github || '');
       setBio(authUser.bio || '');
+      setIsMentor(Boolean(authUser.is_mentor));
+      setMentorExpertise(authUser.mentor_expertise || '');
       setAvatar(authUser.profile_picture_url || defaultAvatar);
     }
   }, [authUser]);
@@ -62,7 +67,15 @@ const Profile = () => {
   const handleProfileUpdate = async () => {
     try {
       setLoading(true);
-      await updateProfile({ fullname, email, linkedin, github, bio });
+      await updateProfile({
+        fullname,
+        email,
+        linkedin,
+        github,
+        bio,
+        is_mentor: isMentor,
+        mentor_expertise: mentorExpertise,
+      });
       toast.success('Profil bilgileri başarıyla güncellendi!');
     } catch (error) {
       console.error('Profil güncellenirken hata:', error.response || error);
@@ -145,6 +158,33 @@ const Profile = () => {
                 />
               </div>
             ))}
+
+            <div className={`${styles.mentorSection} ${themeClass}`}>
+              <label className={styles.mentorToggle}>
+                <input
+                  type="checkbox"
+                  checked={isMentor}
+                  onChange={(e) => setIsMentor(e.target.checked)}
+                  disabled={loading}
+                />
+                <FaChalkboardTeacher />
+                <span>Mentor olarak listelen</span>
+              </label>
+              <p className={`${styles.mentorHint} ${themeClass}`}>
+                Mentorlar sayfasında adın, fotoğrafın, tanıtım metnin, uzmanlık alanların ve
+                GitHub/LinkedIn bağlantıların görünür. E-posta adresin gösterilmez.
+              </p>
+              <input
+                className={`${styles.mentorInput} ${themeClass}`}
+                type="text"
+                value={mentorExpertise}
+                onChange={(e) => setMentorExpertise(e.target.value)}
+                placeholder="Uzmanlık alanları, virgülle: React, Node.js, SQL"
+                aria-label="Uzmanlık alanları"
+                maxLength={300}
+                disabled={loading || !isMentor}
+              />
+            </div>
 
             <div className={`${styles.bioSection} ${themeClass}`}>
               <textarea

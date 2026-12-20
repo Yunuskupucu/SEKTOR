@@ -17,6 +17,7 @@ import authRoutes from './routes/auth.route.js';
 import messageRoutes from './routes/message.routes.js';
 import channelRoutes from './routes/channel.routes.js';
 import jobRoutes from './routes/job.routes.js';
+import mentorRoutes from './routes/mentor.routes.js';
 import { connectDb } from './lib/db.js';
 import { socketAuth, registerSocketHandlers } from './lib/socketHandlers.js';
 import { notFound, errorHandler } from './middleware/error.middleware.js';
@@ -85,6 +86,7 @@ app.use('/api/channels', channelRoutes);
 app.use('/api/messages', messageRoutes);
 
 app.use('/api/jobs', jobRoutes);
+app.use('/api/mentors', mentorRoutes);
 app.use((req, res, next) => {
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
   res.setHeader('Pragma', 'no-cache');

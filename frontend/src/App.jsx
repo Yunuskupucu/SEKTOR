@@ -4,6 +4,7 @@ import Login from './pages/Login';
 import './index.scss';
 import Register from './pages/Register';
 import Profile from './pages/Profile';
+import Mentors from './pages/Mentors';
 import Home from './pages/Home';
 import Dashboard from './pages/Dashboard';
 import { useAuthStore } from './store/useAuthStore';
@@ -62,6 +63,18 @@ function App() {
               <div>Loading...</div>
             ) : authUser ? (
               <Profile />
+            ) : (
+              <Navigate to="/login" />
+            )
+          }
+        />
+        <Route
+          path="/mentors"
+          element={
+            isCheckingAuth ? (
+              <div>Loading...</div>
+            ) : authUser ? (
+              <Mentors />
             ) : (
               <Navigate to="/login" />
             )

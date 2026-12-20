@@ -157,7 +157,7 @@ const features = [
   },
   {
     title: 'E-Mentorluk',
-    description: 'Deneyimli geliştiricilerden mentorluk desteği alın.',
+    description: 'Uzmanlık alanına göre listelenen deneyimli geliştiricilere ulaşın; profilinizden mentor olarak listelenin.',
     icon: Users,
     highlight: false,
     tone: 4,

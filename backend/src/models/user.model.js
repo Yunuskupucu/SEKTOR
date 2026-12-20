@@ -45,6 +45,16 @@ provider_id: {
         type: DataTypes.TEXT,
         allowNull: true,
     },
+    // E-mentorluk: kullanıcı profilinden mentor listesinde görünmeyi seçer.
+    is_mentor: {
+        type: DataTypes.BOOLEAN,
+        allowNull: false,
+        defaultValue: false,
+    },
+    mentor_expertise: {
+        type: DataTypes.STRING(255),
+        allowNull: true,
+    },
     created_at: {
         type: DataTypes.DATE,
         defaultValue: DataTypes.NOW,
