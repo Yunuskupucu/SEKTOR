@@ -183,6 +183,72 @@
     }
   }
 
+  .mentorSection {
+    margin: 0.5rem 0 1.5rem;
+    padding: 1rem 1.1rem;
+    border: 1px solid #e3e6ea;
+    border-radius: 0.75rem;
+
+    &.dark {
+      border-color: #3D434C;
+    }
+  }
+
+  .mentorToggle {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    font-weight: 500;
+    cursor: pointer;
+
+    input {
+      width: 18px;
+      height: 18px;
+      accent-color: #2563eb;
+      cursor: pointer;
+    }
+  }
+
+  .mentorHint {
+    margin: 0.5rem 0 0.75rem;
+    font-size: 0.85rem;
+    line-height: 1.45;
+    color: #666;
+
+    &.dark {
+      color: #A8B0BA;
+    }
+  }
+
+  .mentorInput {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 0.5rem 0;
+    border: none;
+    border-bottom: 1px solid #ddd;
+    outline: none;
+    background: transparent;
+    color: inherit;
+    font-size: 1rem;
+
+    &:focus {
+      border-bottom-color: #1976d2;
+    }
+
+    &:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    &.dark {
+      border-bottom-color: #3D434C;
+
+      &:focus {
+        border-bottom-color: #60A5FA;
+      }
+    }
+  }
+
   .bioSection {
     text-align: center;
     margin-top: 1.5rem;

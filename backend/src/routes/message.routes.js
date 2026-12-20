@@ -15,6 +15,7 @@ const router = express.Router();
 
 router.post(
   "/with-attachment",
+  protectRoute,
   (req, res, next) => {
     upload.single("file")(req, res, (err) => {
       if (err) {
@@ -30,6 +31,7 @@ router.post(
 
 router.post(
   "/",
+  protectRoute,
   [
     body("channel_id").notEmpty().withMessage("Channel ID is required"),
     body("content").notEmpty().withMessage("Content is required"),
@@ -38,7 +40,7 @@ router.post(
 );
 
 
-router.get("/:channel_id(\\d+)", getMessagesByChannel);
+router.get("/:channel_id(\\d+)", protectRoute, getMessagesByChannel);
 
 
 router.patch("/:id", protectRoute, editMessage);

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { FiSettings, FiUser, FiLogOut, FiBarChart2 } from 'react-icons/fi';
+import { FiSettings, FiUser, FiUsers, FiLogOut, FiBarChart2 } from 'react-icons/fi';
 import styles from './Header.module.scss';
 import { useAuthStore } from '@/store/useAuthStore';
 import { useTheme } from '@/hooks/useTheme';
@@ -43,6 +43,11 @@ function Header() {
 
   const handleProfile = () => {
     navigate('/profile');
+    handleMenuClose();
+  };
+
+  const handleMentors = () => {
+    navigate('/mentors');
     handleMenuClose();
   };
 
@@ -92,6 +97,10 @@ function Header() {
             <div className={styles.menuItem} onClick={handleProfile}>
               <FiUser size={18} />
               Profil
+            </div>
+            <div className={styles.menuItem} onClick={handleMentors}>
+              <FiUsers size={18} />
+              Mentorlar
             </div>
             <div className={styles.menuItem} onClick={handleDashboard}>
               <FiBarChart2 size={18} />

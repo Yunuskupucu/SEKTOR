@@ -12,6 +12,7 @@ import NoSelectedChannel from '../NoSelectedChannel/NoSelectedChannel';
 import { useTheme } from '@/hooks/useTheme';
 import axiosInstance from '@/services/api/axios';
 import { socket } from '@/services/socket/socket';
+import { toast } from 'react-hot-toast';
 import { useAuthStore } from '@/store/useAuthStore';
 
 const MessageContainer = ({ selectedChannel, onChannelClose }) => {
@@ -144,6 +145,9 @@ const MessageContainer = ({ selectedChannel, onChannelClose }) => {
     const channelType = (selectedChannel?.type || '').toString().trim().toLowerCase();
     if (!selectedChannel || channelType === 'jobs') return;
 
+    let ilkYuklemeBitti = false;
+    let iptal = false;
+
     const fetchMessages = async () => {
       skipNextBottomScrollRef.current = false;
       prevMessageCountRef.current = 0;
@@ -163,6 +167,7 @@ const MessageContainer = ({ selectedChannel, onChannelClose }) => {
         console.error(' [INIT] Mesajlar alınamadı:', err);
       } finally {
         setLoading(false);
+        ilkYuklemeBitti = true;
       }
     };
     const room = String(selectedChannel.id);
@@ -171,13 +176,27 @@ const MessageContainer = ({ selectedChannel, onChannelClose }) => {
       socket.emit('joinChannel', room);
     };
 
+    // Bağlantı koptuktan sonra yeniden bağlanınca: kanala tekrar katıl ve kopukken
+    // gelen mesajları çek (canlı yayın sırasında bağlı olmadığımız için kaçırılırlar).
+    const onConnect = async () => {
+      joinRoom();
+      if (!ilkYuklemeBitti) return;
+      try {
+        const res = await axiosInstance.get(`/messages/${selectedChannel.id}?limit=50`);
+        if (iptal) return;
+        setMessages((prev) => mergeUniqueById([...prev, ...res.data.items]));
+      } catch (err) {
+        console.error(' [RECONNECT] Kaçırılan mesajlar alınamadı:', err);
+      }
+    };
+
   fetchMessages();
 
     if (socket.connected) {
     joinRoom();
   }
 
-  socket.on('connect', joinRoom);
+  socket.on('connect', onConnect);
 
 const onNewMessage = (message) => {
   // Number() ile normalize et
@@ -211,15 +230,23 @@ const onMessageDeleted = (deletedData) => {
   );
 };
 
+const onMessageError = (data) => {
+  toast.error(data?.message || 'Mesaj gönderilemedi.');
+};
+
     socket.on('newMessage', onNewMessage);
     socket.on('messageUpdated', onMessageUpdated);
     socket.on('messageDeleted', onMessageDeleted);
+    socket.on('messageError', onMessageError);
 
     return () => {
+      iptal = true;
+      socket.off('connect', onConnect);
       socket.emit('leaveChannel', selectedChannel.id);
       socket.off('newMessage', onNewMessage);
       socket.off('messageUpdated', onMessageUpdated);
       socket.off('messageDeleted', onMessageDeleted);
+      socket.off('messageError', onMessageError);
     };
   }, [selectedChannel, mergeUniqueById, reloadSeq]);
 

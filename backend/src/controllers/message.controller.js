@@ -5,8 +5,8 @@ import Channel from "../models/channel.model.js";
 import { validationResult } from "express-validator";
 import { handleSendMessage } from "../lib/handleSendMessage.js";
 import { uploadBufferToCloudinary } from "../lib/uploadToCloudinary.js";
-import streamifier from "streamifier";
-import { handleAiReply } from '../lib/handleAiReply.js'
+import { handleAiReply } from '../lib/handleAiReply.js';
+import { reviewText, reviewFile, logRemoval, REMOVED_CONTENT } from "../lib/moderation.js";
 
 const withAttachmentUrl = (req, msg) => {
   const j = typeof msg.toJSON === "function" ? msg.toJSON() : msg;
@@ -27,7 +27,7 @@ const withAttachmentUrl = (req, msg) => {
 };
 
 // --- LAZY LOADING + LOG
-export const getMessagesByChannel = async (req, res) => {
+export const getMessagesByChannel = async (req, res, next) => {
   const { channel_id } = req.params;
 
 
@@ -123,29 +123,25 @@ export const getMessagesByChannel = async (req, res) => {
 
     res.status(200).json({ items, next, hasMore });
   } catch (error) {
-    console.error(`❌ [${rid}] getMessagesByChannel hata:`, error);
-    res
-      .status(500)
-      .json({ message: "Error fetching messages", error: error.message });
+    return next(error);
   }
 };
 
 
-export const sendMessage = async (req, res) => {
-  console.log("REST sendMessage endpoint çalıştı", req.body);
+export const sendMessage = async (req, res, next) => {
   const errors = validationResult(req);
   if (!errors.isEmpty()) {
     return res.status(400).json({ errors: errors.array() });
   }
 
   const { channel_id, content } = req.body;
-  const user_id = req.user?.id || req.body.user_id;
+  // Gönderen her zaman oturumdaki kullanıcıdır (protectRoute); gövdedeki user_id dikkate alınmaz.
+  const user_id = req.user.id;
 
   try {
-    const user = await User.findByPk(user_id);
     const channel = await Channel.findByPk(channel_id);
-    if (!user || !channel) {
-      return res.status(404).json({ message: 'User or Channel not found' });
+    if (!channel) {
+      return res.status(404).json({ message: 'Kanal bulunamadı' });
     }
 
 
@@ -170,45 +166,54 @@ io.to(String(channel_id)).emit("newMessage", payload);
       }).catch((err) => console.error('❌ handleAiReply hata:', err));
     }
   } catch (error) {
-    console.error('❌ sendMessage hata:', error);
-    res.status(500).json({ message: 'Error sending message', error: error.message });
+    return next(error);
   }
 };
 
 
-export const sendMessageWithAttachment = async (req, res) => {
+export const sendMessageWithAttachment = async (req, res, next) => {
   const { channel_id, content } = req.body;
-  const user_id = req.user?.id || req.body.user_id;
+  const user_id = req.user.id;
 
   try {
     if (!content && !req.file) {
       return res.status(400).json({ message: "Mesaj veya dosya boş olamaz" });
     }
 
-    const user = await User.findByPk(user_id);
     const channel = await Channel.findByPk(channel_id);
-    if (!user || !channel) {
-      return res.status(404).json({ message: "Kullanıcı veya kanal bulunamadı" });
+    if (!channel) {
+      return res.status(404).json({ message: "Kanal bulunamadı" });
     }
 
+    // Dosyanın yanındaki metin ve dosyanın kendisi (görsel ya da PDF'in ilk sayfaları) denetlenir;
+    // biri engellenirse dosya hiç yüklenmez.
+    const [textReview, fileReview] = await Promise.all([reviewText(content), reviewFile(req.file)]);
+    const review = textReview.removed
+      ? { ...textReview, source: "dosyalı mesaj" }
+      : { ...fileReview, source: fileReview.kind || "dosyalı mesaj" };
 
     let attachment = null;
-    if (req.file) {
+    if (req.file && !review.removed) {
       const result = await uploadBufferToCloudinary(
         req.file.buffer,
         req.file.originalname,
-        { folder: `sektor/channels/${channel_id}` } 
+        { folder: `sektor/channels/${channel_id}` }
       );
-      attachment = result.secure_url; 
+      attachment = result.secure_url;
     }
 
- 
     const newMessage = await Message.create({
       user_id,
       channel_id,
-      content,
+      content: review.removed ? REMOVED_CONTENT : (content || ""),
       attachment,
+      status: review.removed ? "removed" : "active",
+      removal_reason: review.removed ? "moderation" : null,
     });
+
+    if (review.removed) {
+      await logRemoval({ message_id: newMessage.id, user_id, category: review.category, source: review.source });
+    }
 
     const fullMessage = await Message.findByPk(newMessage.id, {
       include: [{ model: User, attributes: ["id", "fullname","profile_picture_url"] }],
@@ -217,16 +222,15 @@ export const sendMessageWithAttachment = async (req, res) => {
     const payload = withAttachmentUrl(req, fullMessage);
 
     const io = req.app.get("io");
-   io.to(String(channel_id)).emit("newMessage", payload);
+    io.to(String(channel_id)).emit("newMessage", payload);
 
     res.status(201).json(payload);
   } catch (error) {
-    console.error(" sendMessageWithAttachment hata:", error);
-    res.status(500).json({ message: "Sunucu hatası", error: error.message });
+    return next(error);
   }
 };
 //  MESAJ DÜZENLEME
-export const editMessage = async (req, res) => {
+export const editMessage = async (req, res, next) => {
   const { id } = req.params;
   const { content } = req.body;
   const user_id = req.user?.id;
@@ -247,10 +251,23 @@ export const editMessage = async (req, res) => {
       return res.status(400).json({ message: "Kaldırılmış mesaj düzenlenemez" });
     }
 
-    await msg.update({ 
-      content: content.trim(),
-      edited_at: new Date()
-    });
+    // Düzenlenen metin de denetlenir; engellenirse mesaj kaldırılır.
+    const review = await reviewText(content.trim());
+    if (review.removed) {
+      await msg.update({
+        content: REMOVED_CONTENT,
+        attachment: null,
+        status: "removed",
+        removal_reason: "moderation",
+        edited_at: new Date(),
+      });
+      await logRemoval({ message_id: msg.id, user_id, category: review.category, source: "düzenleme" });
+    } else {
+      await msg.update({
+        content: content.trim(),
+        edited_at: new Date()
+      });
+    }
 
     const fullMessage = await Message.findByPk(msg.id, {
       include: [{ model: User, attributes: ["id", "fullname","profile_picture_url"] }],
@@ -264,12 +281,11 @@ export const editMessage = async (req, res) => {
 
     return res.status(200).json(payload);
   } catch (error) {
-    console.error(" editMessage hata:", error);
-    return res.status(500).json({ message: "Sunucu hatası", error: error.message });
+    return next(error);
   }
 };
 
-export const deleteMessageOrAttachment = async (req, res) => {
+export const deleteMessageOrAttachment = async (req, res, next) => {
   const { id } = req.params;
   const mode = (req.query.mode || "").toLowerCase(); 
   const user_id = req.user?.id;
@@ -319,7 +335,6 @@ export const deleteMessageOrAttachment = async (req, res) => {
 
     return res.status(200).json({ success: true });
   } catch (error) {
-    console.error(" deleteMessageOrAttachment hata:", error);
-    return res.status(500).json({ message: "Sunucu hatası", error: error.message });
+    return next(error);
   }
 };

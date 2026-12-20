@@ -549,7 +549,7 @@ $dash-card-pad-x: clamp(1.375rem, 3.5vw, 1.75rem);
       }
 
       @media (min-width: 1024px) {
-        grid-template-columns: repeat(4, 1fr);
+        grid-template-columns: repeat(3, 1fr);
       }
     }
 
@@ -1311,6 +1311,135 @@ $dash-card-pad-x: clamp(1.375rem, 3.5vw, 1.75rem);
       color: var(--muted-foreground);
     }
 
+    &__trend-channel {
+      font-size: 0.75rem;
+      color: var(--muted-foreground);
+      margin-left: 0.5rem;
+      white-space: nowrap;
+    }
+
+    &__trends-footnote {
+      margin: 1rem 0 0;
+      font-size: 0.75rem;
+      color: var(--muted-foreground);
+      line-height: 1.45;
+    }
+
+    &__weekly-card {
+      margin-top: clamp(1.25rem, 3vw, 2rem);
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: $border-radius-lg;
+    }
+
+    &__weekly-table-wrap {
+      overflow-x: auto;
+    }
+
+    &__weekly-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.875rem;
+
+      th,
+      td {
+        padding: 0.625rem 0.75rem;
+        text-align: left;
+        border-bottom: 1px solid color-mix(in oklch, var(--border) 60%, transparent);
+        vertical-align: top;
+      }
+
+      th {
+        font-size: 0.75rem;
+        font-weight: 600;
+        color: var(--muted-foreground);
+        white-space: nowrap;
+      }
+
+      tbody tr:last-child td {
+        border-bottom: 0;
+      }
+    }
+
+    &__weekly-num {
+      text-align: right !important;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    &__weekly-channel {
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    &__weekly-topics {
+      color: var(--muted-foreground);
+      min-width: 12rem;
+    }
+
+    &__topics {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: grid;
+      gap: 0.5rem;
+    }
+
+    &__topic-row {
+      display: grid;
+      grid-template-columns: minmax(9rem, 14rem) 1fr 3rem;
+      align-items: center;
+      gap: 0.75rem;
+      font-size: 0.875rem;
+      padding: 0.125rem 0;
+
+      &:hover .dashboard__topic-bar {
+        background: color-mix(in oklch, var(--chart-1) 80%, var(--foreground));
+      }
+    }
+
+    &__topic-label {
+      overflow-wrap: anywhere;
+    }
+
+    &__topic-track {
+      height: 10px;
+    }
+
+    &__topic-bar {
+      display: block;
+      height: 100%;
+      background: var(--chart-1);
+      border-radius: 0 4px 4px 0;
+    }
+
+    &__topic-value {
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+      color: var(--muted-foreground);
+    }
+
+    &__sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+
+    @media (max-width: 480px) {
+      &__topic-row {
+        grid-template-columns: 1fr 3rem;
+        row-gap: 0.25rem;
+      }
+
+      &__topic-track {
+        grid-column: 1 / -1;
+        grid-row: 2;
+      }
+    }
+
     &__channel-badge {
       background: var(--card);
       color: var(--muted-foreground);
@@ -1398,6 +1527,11 @@ $dash-card-pad-x: clamp(1.375rem, 3.5vw, 1.75rem);
         transition: width 0.8s ease;
       }
     }
+  }
+
+  // Koyu kartta (#090915) --chart-1 2,9:1 kalıyor; çubuk için 3:1'i geçen bir ton açık mavi.
+  #root.dark .dashboard .dashboard__topic-bar {
+    background: #3b82f6;
   }
 
   #root:not(.dark) .dashboard {

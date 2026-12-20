@@ -1,6 +1,8 @@
 import { startJobPostExpirationCron } from '../jobPostExpirationCron.js';
+import { startWeeklyTrendCron } from '../weeklyTrendCron.js';
 
 startJobPostExpirationCron();
+startWeeklyTrendCron();
 import express from 'express';
 import dotenv from 'dotenv';
 import http from 'http';
@@ -15,9 +17,10 @@ import authRoutes from './routes/auth.route.js';
 import messageRoutes from './routes/message.routes.js';
 import channelRoutes from './routes/channel.routes.js';
 import jobRoutes from './routes/job.routes.js';
+import mentorRoutes from './routes/mentor.routes.js';
 import { connectDb } from './lib/db.js';
-import { handleSendMessage } from './lib/handleSendMessage.js';
-import { handleAiReply } from './lib/handleAiReply.js';
+import { socketAuth, registerSocketHandlers } from './lib/socketHandlers.js';
+import { notFound, errorHandler } from './middleware/error.middleware.js';
 import passport from './lib/passport.js';
 dotenv.config();
 
@@ -83,6 +86,7 @@ app.use('/api/channels', channelRoutes);
 app.use('/api/messages', messageRoutes);
 
 app.use('/api/jobs', jobRoutes);
+app.use('/api/mentors', mentorRoutes);
 app.use((req, res, next) => {
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
   res.setHeader('Pragma', 'no-cache');
@@ -90,60 +94,15 @@ app.use((req, res, next) => {
   next();
 });
 
-io.on('connection', (socket) => {
-  console.log('Socket connected:', socket.id);
+io.use(socketAuth);
+registerSocketHandlers(io);
 
-  socket.on('joinChannel', (channel_id) => {
-    const room = String(channel_id);
-    socket.join(room);
+app.use(notFound);
+app.use(errorHandler);
 
-  });
-
-  socket.on('leaveChannel', (channel_id) => {
-    const room = String(channel_id);
-    socket.leave(room);
-    console.log(` Left channel: ${room}`);
-  });
-
-  socket.on('sendMessage', async (data) => {
-    console.log(" BACKEND SOCKET sendMessage geldi:", data);
-    const { user_id, channel_id, content } = data;
-
-    try {
-      const room = String(channel_id);
-
-      const fullMessage = await handleSendMessage({ user_id, channel_id, content });
-
-
-      io.to(room).emit('newMessage', fullMessage);
-
-
-
-      if (/@ai\b/i.test(content) && fullMessage.status !== 'removed') {
-        console.log(' handleAiReply başlıyor...');
-        try {
-          await handleAiReply({
-            channel_id,
-            question: content,
-            io,
-            req: null,
-            historySize: 10,
-          });
-          console.log('handleAiReply tamamlandı');
-        } catch (aiErr) {
-          console.error(' handleAiReply içi hata:', aiErr.message, aiErr.stack);
-        }
-      }
-    } catch (error) {
-      console.error(' Socket mesaj hatası:', error.message, error.stack);
-    }
-  });
-
-  socket.on('disconnect', () => {
-    console.log(' Socket disconnected:', socket.id);
-  });
+process.on('unhandledRejection', (reason) => {
+  console.error('[HATA] Yakalanmamış promise reddi:', reason);
 });
-
 
 app.set('io', io);
 
