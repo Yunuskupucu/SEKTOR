@@ -7,6 +7,11 @@ import { getOrCreateJobChannelId } from "./jobChannel.js";
 import { REMOVED_CONTENT } from "./moderation.js";
 
 export const TREND_SAMPLE_LIMIT = 400;
+// Ücretsiz Gemini kotası (günde 20 istek) moderasyonla paylaşılıyor: Trend Radar en fazla 6 saatte bir
+// yeniden hesaplanır, model hata verirse 30 dakika yeniden denenmez.
+export const TREND_REFRESH_MS = 6 * 60 * 60 * 1000;
+export const TREND_RETRY_AFTER_FAILURE_MS = 30 * 60 * 1000;
+let lastTrendFailureAt = 0;
 
 /** Verilen tarihin haftasının pazartesisi (UTC), YYYY-MM-DD. */
 export const weekStartOf = (date = new Date()) => {
@@ -78,4 +83,47 @@ export const getTrendHistory = async (weeks = 8) => {
     });
   }
   return [...byWeek.values()];
+};
+
+/** Kayıtlı en son haftanın trendleri: { week_start, createdAt, sampledMessageCount, trends } ya da null. */
+export const getLatestStoredTrends = async () => {
+  const last = await WeeklyTrend.findOne({ order: [["week_start", "DESC"], ["created_at", "DESC"]], raw: true });
+  if (!last) return null;
+  const rows = await WeeklyTrend.findAll({ where: { week_start: last.week_start }, order: [["rank", "ASC"]], raw: true });
+  return {
+    week_start: String(last.week_start),
+    createdAt: new Date(last.created_at),
+    sampledMessageCount: last.sampled_message_count,
+    trends: rows.map((r) => ({ title: r.title, channel: r.channel_name, content: r.content, mentions: r.mentions, hot: r.hot })),
+  };
+};
+
+const fromStored = (stored, extra = {}) => ({
+  from: new Date(stored.createdAt.getTime() - 7 * 24 * 60 * 60 * 1000),
+  to: stored.createdAt,
+  trends: stored.trends,
+  sampledMessageCount: stored.sampledMessageCount,
+  fromCache: true,
+  ...extra,
+});
+
+/**
+ * Dashboard için trendler. Bu haftanın kaydı 6 saatten yeniyse model çağrılmaz.
+ * Son model hatası 30 dakikadan yeniyse yeniden denenmez; varsa son kayıt (stale=true) döner.
+ */
+export const getTrendsForDashboard = async ({ now = new Date() } = {}) => {
+  const stored = await getLatestStoredTrends();
+  const fresh = stored && stored.week_start === weekStartOf(now) && now.getTime() - stored.createdAt.getTime() < TREND_REFRESH_MS;
+  if (fresh) return fromStored(stored);
+
+  if (now.getTime() - lastTrendFailureAt < TREND_RETRY_AFTER_FAILURE_MS) {
+    return stored ? fromStored(stored, { stale: true }) : { from: null, to: now, trends: [], sampledMessageCount: null, fromCache: true, unavailable: true };
+  }
+
+  const result = await computeWeeklyTrends({ to: now, save: true });
+  if (!result.trends.length && result.sampledMessageCount) {
+    lastTrendFailureAt = now.getTime();
+    if (stored) return fromStored(stored, { stale: true });
+  }
+  return { ...result, fromCache: false };
 };

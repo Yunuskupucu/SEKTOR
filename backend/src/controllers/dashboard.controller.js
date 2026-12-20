@@ -1,15 +1,11 @@
 import { Op, fn, col, QueryTypes } from "sequelize";
 import sequelize from "../lib/db.js";
-import { computeWeeklyTrends, getTrendHistory } from "../lib/weeklyTrends.js";
+import { getTrendsForDashboard, getTrendHistory } from "../lib/weeklyTrends.js";
 import User from "../models/user.model.js";
 import Channel from "../models/channel.model.js";
 import Message from "../models/message.model.js";
 import JobPost from "../models/job_post.model.js";
 import { getOrCreateJobChannelId } from "../lib/jobChannel.js";
-
-let cachedTrends = null;
-let cachedTrendsAt = null;
-const TREND_CACHE_DURATION = 30 * 60 * 1000; // 30 dakika
 
 export const getPublicGlobalStats = async (req, res, next) => {
   try {
@@ -202,29 +198,22 @@ export const getMessageStatsPerChannel = async (req, res, next) => {
 
 export const getWeeklyTrends = async (req, res, next) => {
   try {
-    const now = new Date();
-
-    if (
-      cachedTrends &&
-      cachedTrendsAt &&
-      now.getTime() - cachedTrendsAt.getTime() < TREND_CACHE_DURATION
-    ) {
-      return res.json({ success: true, data: { ...cachedTrends, fromCache: true } });
-    }
-
-    const { from, to, trends, sampledMessageCount } = await computeWeeklyTrends({ to: now, save: true });
+    // Kayıtlı sonuç tazeyse model çağrılmaz (ücretsiz kota); ayrıntı getTrendsForDashboard'da.
+    const { from, to, trends, sampledMessageCount, fromCache, stale, unavailable } = await getTrendsForDashboard();
+    const failed = Boolean(unavailable || sampledMessageCount);
 
     const data = {
       from,
       to,
-      fromCache: false,
+      fromCache,
+      stale: Boolean(stale),
       sampledMessageCount,
       trends: trends.length
         ? trends
         : [
             {
-              title: sampledMessageCount ? "Veri alınamadı" : "Bu hafta yeterli mesaj yok",
-              content: sampledMessageCount
+              title: failed ? "Veri alınamadı" : "Bu hafta yeterli mesaj yok",
+              content: failed
                 ? "Trend verisi şu anda alınamıyor. API limiti dolmuş olabilir."
                 : "Son 7 günde analiz edilecek teknik mesaj bulunamadı.",
               channel: null,
@@ -233,12 +222,6 @@ export const getWeeklyTrends = async (req, res, next) => {
             },
           ],
     };
-
-    // Yalnızca gerçek sonuçlar önbelleğe alınır; hata olursa bir sonraki istekte yeniden denenir.
-    if (trends.length) {
-      cachedTrends = data;
-      cachedTrendsAt = now;
-    }
 
     return res.json({ success: true, data });
   } catch (error) {
