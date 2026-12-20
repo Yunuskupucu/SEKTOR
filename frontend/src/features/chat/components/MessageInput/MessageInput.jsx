@@ -8,6 +8,7 @@ import PropTypes from 'prop-types';
 import { useAuthStore } from '@/store/useAuthStore';
 import { socket } from '@/services/socket/socket';
 import axiosInstance from '@/services/api/axios';
+import { toast } from 'react-hot-toast';
 import { getBackendOrigin } from '@/services/api/apiOrigin';
 
 const AI_TRIGGER = '@ai';
@@ -96,13 +97,14 @@ const MessageInput = ({ selectedChannel, onAttachmentUploaded, editingMessage, o
         if (typeof onAttachmentUploaded === 'function') onAttachmentUploaded();
         setMessage('');
       } else {
+        let serverMessage = null;
+        try { serverMessage = JSON.parse(rawText)?.message; } catch { /* düz metin */ }
         console.error(' Backend dosya hatası:', rawText);
-        // İsteğe bağlı: kullanıcıya da gösterebilirsin
-        alert(`Sunucu hatası: ${rawText}`);
+        toast.error(serverMessage || 'Dosya gönderilemedi. Lütfen tekrar deneyin.');
       }
     } catch (err) {
       console.error('Dosya gönderilirken hata:', err);
-      alert(`İstemci hatası: ${err.message}`);
+      toast.error('Dosya gönderilemedi. Bağlantınızı kontrol edin.');
     }
 
     event.target.value = ''; // aynı dosyayı tekrar seçebilmek için sıfırla
@@ -134,7 +136,7 @@ const MessageInput = ({ selectedChannel, onAttachmentUploaded, editingMessage, o
         setMessage('');
       } catch (error) {
         console.error(' Mesaj düzenlenirken hata:', error);
-        alert(error.response?.data?.message || 'Mesaj düzenlenirken bir hata oluştu');
+        toast.error(error.response?.data?.message || 'Mesaj düzenlenirken bir hata oluştu');
       } finally {
         setIsUpdating(false);
       }

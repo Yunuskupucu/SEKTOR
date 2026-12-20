@@ -187,9 +187,28 @@ test('düzenlemede temiz metin kaydedilir', async () => {
   assert.equal(kayit.logs.length, 0);
 });
 
-test('model hata verirse mesaj şimdilik yayınlanır (karar bekliyor)', async () => {
-  siradakiKarar = { allowed: true, category: null, error: true };
+test('model yanıt vermezse mesaj kaydedilmez, kullanıcıya tekrar denemesi söylenir', async () => {
+  siradakiKarar = { allowed: false, category: null, error: true };
   const r = await fetch(`${base}/api/messages`, json('POST', { channel_id: 1, content: 'selam' }));
-  assert.equal(r.status, 201);
-  assert.equal(kayit.created[0].status, 'active');
+  assert.equal(r.status, 503);
+  assert.match((await r.json()).message, /daha sonra tekrar deneyin/);
+  assert.equal(kayit.created.length, 0);
+  assert.equal(kayit.emitted.length, 0);
+});
+
+test('görsel denetlenemezse dosya yüklenmez ve mesaj kaydedilmez', async () => {
+  siradakiGorselKarar = { allowed: false, category: null, error: true };
+  const r = await fetch(`${base}/api/messages/with-attachment`, dosyali('bakın'));
+  assert.equal(r.status, 503);
+  assert.equal(kayit.uploads, 0);
+  assert.equal(kayit.created.length, 0);
+});
+
+test('düzenleme denetlenemezse mesaj değişmez', async () => {
+  duzenlenecek = duzenlenebilir();
+  siradakiKarar = { allowed: false, category: null, error: true };
+  const r = await fetch(`${base}/api/messages/42`, json('PATCH', { content: 'yeni metin' }));
+  assert.equal(r.status, 503);
+  assert.equal(kayit.updated.length, 0);
+  assert.equal(duzenlenecek.content, 'temiz');
 });

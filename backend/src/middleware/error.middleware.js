@@ -28,7 +28,7 @@ export const errorHandler = (err, req, res, next) => {
     message = err.message;
   }
 
-  if (status >= 500) {
+  if (status >= 500 && !err.expose) {
     console.error(`[HATA] ${req.method} ${req.originalUrl}:`, err);
   }
 

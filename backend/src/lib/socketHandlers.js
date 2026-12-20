@@ -49,6 +49,7 @@ export const registerSocketHandlers = (io, deps = {}) => {
           }
         }
       } catch (error) {
+        if (error.expose) return fail(optimisticId, error.message);
         console.error(' Socket mesaj hatası:', error.message);
         fail(optimisticId, 'Mesaj gönderilemedi. Lütfen tekrar deneyin.');
       }

@@ -57,8 +57,8 @@ export const parseModerationOutput = (output) => {
 
 /**
  * Metni denetler: { allowed, category, error }.
- * Not: Model hata verirse mesaj şimdilik yayınlanıyor (allowed=true, error=true).
- * Bu davranış proje ekibinin kararını bekliyor; değiştirmek için yalnızca catch bloğu değişir.
+ * error=true: model yanıt vermedi ya da yanıtı anlaşılamadı. Bu durumda içerik yayınlanmaz
+ * (ekip kararı, 20 Aralık 2026); çağıran taraf kullanıcıya daha sonra tekrar denemesini söyler.
  */
 export const moderateText = async (text) => {
   try {
@@ -68,11 +68,14 @@ export const moderateText = async (text) => {
     });
     const output = result.response.text().trim();
     const parsed = parseModerationOutput(output);
-    if (parsed.unparsed) console.warn(' Moderasyon yanıtı yorumlanamadı:', output);
+    if (parsed.unparsed) {
+      console.warn(' Moderasyon yanıtı yorumlanamadı:', output);
+      return { allowed: false, category: null, error: true };
+    }
     return { allowed: parsed.allowed, category: parsed.category, error: false };
   } catch (error) {
     console.error(' Gemini moderasyon hatası:', error.message);
-    return { allowed: true, category: null, error: true };
+    return { allowed: false, category: null, error: true };
   }
 };
 
@@ -109,7 +112,7 @@ YANIT:
 
 /**
  * Görseli denetler: { allowed, category, error }. buffer: dosyanın baytları.
- * Hata durumunda metinle aynı davranış (şimdilik yayınlanıyor; ekip kararı bekleniyor).
+ * Hata durumunda metinle aynı davranış: içerik yayınlanmaz.
  */
 export const moderateImage = async (buffer, mimeType) => {
   try {
@@ -125,11 +128,14 @@ export const moderateImage = async (buffer, mimeType) => {
     });
     const output = result.response.text().trim();
     const parsed = parseModerationOutput(output);
-    if (parsed.unparsed) console.warn(' Görsel moderasyon yanıtı yorumlanamadı:', output);
+    if (parsed.unparsed) {
+      console.warn(' Görsel moderasyon yanıtı yorumlanamadı:', output);
+      return { allowed: false, category: null, error: true };
+    }
     return { allowed: parsed.allowed, category: parsed.category, error: false };
   } catch (error) {
     console.error(' Gemini görsel moderasyon hatası:', error.message);
-    return { allowed: true, category: null, error: true };
+    return { allowed: false, category: null, error: true };
   }
 };
 

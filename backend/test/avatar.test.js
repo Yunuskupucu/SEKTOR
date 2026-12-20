@@ -25,9 +25,9 @@ mock.module('../src/lib/uploadToCloudinary.js', {
 const { updateAvatar } = await import('../src/controllers/auth.controller.js');
 
 const cagir = async (mimetype = 'image/png') => {
-  const res = { kod: 200, govde: null, status(k) { this.kod = k; return this; }, json(g) { this.govde = g; return this; } };
+  const res = { kod: 200, govde: null, hata: null, status(k) { this.kod = k; return this; }, json(g) { this.govde = g; return this; } };
   const req = { user: { id: 5 }, file: { buffer: Buffer.from('89504e47', 'hex'), mimetype, originalname: 'a.png' } };
-  await updateAvatar(req, res, (e) => { throw e; });
+  await updateAvatar(req, res, (e) => { res.hata = e; });
   return res;
 };
 
@@ -38,6 +38,15 @@ test('uygunsuz profil fotoğrafı yüklenmez', async () => {
   const res = await cagir();
   assert.equal(res.kod, 400);
   assert.match(res.govde.message, /topluluk kurallarına uygun değil|uygun olmadığı/);
+  assert.equal(yuklenen, 0);
+  assert.equal(guncellenen.length, 0);
+});
+
+test('profil fotoğrafı denetlenemezse yüklenmez, 503 ile tekrar denemesi söylenir', async () => {
+  karar = { allowed: false, category: null, error: true };
+  const res = await cagir();
+  assert.equal(res.hata?.status, 503);
+  assert.match(res.hata.message, /daha sonra tekrar deneyin/);
   assert.equal(yuklenen, 0);
   assert.equal(guncellenen.length, 0);
 });
